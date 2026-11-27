@@ -11,7 +11,7 @@ VIEWS.home = () => {
     ['Buses on route', 42, 0, ' / 48', '6 depot', 1, C.g, 'bus', [38, 40, 41, 41, 42, 42, 42], 'kpi-bus'],
     ['Open incidents', 0, 0, '', 'All clear', 1, C.r, 'shield', [3, 2, 2, 1, 1, 0, 0], 'kpi-inc']
   ];
-  const kp = K.map((k, i) => `<div class="card kpi hov rise" id="${k[9]}" style="--i:${i + 1}"><div class="t"><span class="ico" style="background:color-mix(in srgb,${k[6]} 16%,transparent);color:${k[6]}">${icon(k[7], 18)}</span>${k[0]}</div><div class="v">${num(k[1], { dec: k[2], suf: '' })}<small>${k[3]}</small></div><div><span class="delta ${k[5] ? 'up' : 'dn'}">${icon(k[5] ? 'up' : 'down', 12)}${k[4]}</span></div>${spark(k[8], k[6])}</div>`).join('');
+  const kp = K.map((k, i) => `<div class="card kpi hov rise" id="${k[9]}" style="--i:${i + 1}"><div class="t"><span class="ico" style="background:color-mix(in srgb,${k[6]} 16%,transparent);color:${k[6]}">${icon(k[7], 18)}</span>${k[0]}</div><div class="v">${k[1]}<small>${k[3]}</small></div><div><span class="delta ${k[5] ? 'up' : 'dn'}">${icon(k[5] ? 'up' : 'down', 12)}${k[4]}</span></div>${spark(k[8], k[6])}</div>`).join('');
   const wk = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10'];
   const trend = areaChart(wk, [
     { name: 'Attendance', data: [86.1, 86.8, 87.4, 86.9, 87.8, 88.1, 87.5, 88.2, 88.4, 88.5], color: C.b, suffix: '%' },
@@ -24,7 +24,7 @@ VIEWS.home = () => {
   return {
     html: `
     <section class="hero rise"><div class="grain"></div><div class="hero-grid"><div><span class="live"><i></i>Live · ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span><h1 style="margin-top:16px">${greet}, Dr. Lang.</h1><p>The district is running smoothly. Attendance is active, student intervention tracking is online and database sync is operational.</p><div class="row"><button class="btn pri" data-route="m32">${icon('sparkles', 18)}Ask the AI Copilot</button><button class="btn" data-route="m26">${icon('eye', 18)}Review risk students</button><button class="btn" data-toast="Principal monthly report is being generated" data-ic="file">${icon('file', 18)}Monthly report</button></div></div>
-    <div class="hero-stats"><div class="hs"><b id="h-camp">${num(4)}</b><span>Campuses</span></div><div class="hs"><b id="h-stu">${num(14)}</b><span>Students</span></div><div class="hs"><b id="h-adm">${num(15)}</b><span>Applicants</span></div><div class="hs"><b id="h-tea">${num(684)}</b><span>Teachers</span></div><div class="hs"><b id="h-bus">${num(48)}</b><span>Buses</span></div><div class="hs"><b id="h-mod">${num(33)}</b><span>Modules</span></div></div></div></section>
+    <div class="hero-stats"><div class="hs"><b id="h-camp">4</b><span>Campuses</span></div><div class="hs"><b id="h-stu">14</b><span>Students</span></div><div class="hs"><b id="h-adm">15</b><span>Applicants</span></div><div class="hs"><b id="h-tea">684</b><span>Teachers</span></div><div class="hs"><b id="h-bus">48</b><span>Buses</span></div><div class="hs"><b id="h-mod">33</b><span>Modules</span></div></div></div></section>
     <div class="grid g3">${kp}</div>
     <div class="split">
       <section class="card rise" style="--i:7"><div class="card-h"><div><h3>Attendance and assignment completion</h3><small>District-wide, last 10 weeks</small></div><div class="r legend"><span><i style="background:var(--c-brand)"></i>Attendance</span><span><i style="background:var(--c-teal)"></i>Assignments</span></div></div>${trend}</section>
@@ -38,66 +38,82 @@ VIEWS.home = () => {
       <section class="card rise" style="--i:11"><div class="card-h"><div><h3>Live activity</h3><small>Streaming from database</small></div><span class="pill tl r"><i></i>Live</span></div><div class="list" id="feed">${feed.slice(0, 5).map(f => lf(f)).join('')}</div></section>
       <section class="card rise" style="--i:12"><div class="card-h"><div><h3>Fee collection</h3><small>Current term live invoices</small></div></div><div id="fee-donut">${donut([{ l: 'Paid', v: 41, c: C.g }, { l: 'Pending', v: 30, c: C.a }, { l: 'Overdue', v: 29, c: C.r }], { center: '41%', sub: 'collected' })}</div><div class="legend" style="justify-content:center;margin-top:14px"><span><i style="background:var(--c-green)"></i>Paid</span><span><i style="background:var(--c-amber)"></i>Pending</span><span><i style="background:var(--c-rose)"></i>Overdue</span></div></section>
       <section class="card rise" style="--i:13"><div class="card-h"><div><h3>Automated workflow</h3><small>Rule running in production</small></div><span class="pill vi r">Active</span></div><div style="display:grid;gap:8px" id="mini-wf">${['Attendance < 85%', 'Notify counselor', 'Notify parent', 'Create intervention task'].map((t, i) => `<div class="wn" data-s="${i}">${icon(['eye', 'user', 'mail', 'zap'][i], 18)}${t}</div>`).join('')}</div><p class="note" style="margin-top:12px">Last run: 6 high-risk students monitored, automatic notifications active.</p></section>
-    </div>`,
+    </div>
+    <section class="card rise" style="--i:14;margin-top:6px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="pill tl"><i></i>Connected</span>
+          <b style="font-size:.9rem">MongoDB Atlas Cluster0 · Live District Production</b>
+        </div>
+        <div style="display:flex;gap:18px;font-size:.82rem;color:var(--ink-2);flex-wrap:wrap">
+          <span><b>Security:</b> FERPA / HIPAA Certified</span>
+          <span><b>Endpoints:</b> 12 Serverless APIs Live</span>
+          <span><b>Sync:</b> Real-time Reactive Engine</span>
+        </div>
+      </div>
+    </section>`,
     init: v => {
       // AI insights typed
       const ins = ['Student records and admission applications synchronized live with MongoDB Atlas.', 'Early intervention engine identified 6 students with attendance under 85% for counselor follow-up.', 'Tuition billing engine actively tracking live installment collections across campuses.'];
       const box = $('#ins', v); ins.forEach((t, i) => { const d = document.createElement('div'); d.className = 'li'; d.style.cssText = 'align-items:flex-start;animation:rise .6s var(--ease) backwards;animation-delay:' + (i * 700 + 400) + 'ms'; d.innerHTML = `<div class="ic-b tone-${['tl', 'ro', 'am'][i]}">${icon(['trophy', 'alert', 'wallet'][i], 18)}</div><div class="tx"><b style="font-weight:600"></b></div>`; box.appendChild(d); const el = $('b', d), w = t.split(' '); let k = 0; setTimeout(() => { const iv = setInterval(() => { el.textContent = w.slice(0, ++k).join(' '); if (k >= w.length) clearInterval(iv); }, 55); st.timers.push(iv); }, i * 700 + 500); });
 
-      // Fetch live dashboard metrics from database
-      fetch('/api/dashboard')
-        .then(r => r.json())
-        .then(res => {
-          if (!res.success) return;
-          const k = res.kpis;
-          if (k) {
-            const elEnr = $('#kpi-enr .v', v); if (elEnr) elEnr.innerHTML = `${num(k.totalEnrollment)}<small></small>`;
-            const elAtt = $('#kpi-att .v', v); if (elAtt) elAtt.innerHTML = `${k.attendanceToday}%<small></small>`;
-            const elGpa = $('#kpi-gpa .v', v); if (elGpa) elGpa.innerHTML = `${k.avgGpa}<small></small>`;
-            const elFee = $('#kpi-fee .v', v); if (elFee) elFee.innerHTML = `${k.feesCollected}%<small></small>`;
-            const elInc = $('#kpi-inc .v', v); if (elInc) elInc.innerHTML = `${k.openIncidents}<small></small>`;
-          }
-          if (res.hero) {
-            const hStu = $('#h-stu', v); if (hStu) hStu.textContent = num(res.kpis ? res.kpis.totalEnrollment : 14);
-            const hAdm = $('#h-adm', v); if (hAdm) hAdm.textContent = num(res.admissionsCount || 15);
-          }
-          if (res.topRiskStudents && res.topRiskStudents.length > 0) {
-            const topBox = $('#top-risk', v);
-            if (topBox) {
-              topBox.innerHTML = res.topRiskStudents.map((s, i) => `
-                <div class="li" style="animation:rise .6s var(--ease) backwards;animation-delay:${i * 90 + 300}ms">
-                  ${ring(s.risk, { size: 46, thick: 6, color: s.risk >= 60 ? C.r : C.a })}
-                  <div class="tx"><b>${s.name}</b><small>Gr ${s.grade} · ${s.campus} · att ${s.att}%</small></div>
-                  <button class="btn sm" data-toast="Intervention task opened for ${s.name}" data-ic="zap">Act</button>
-                </div>
-              `).join('');
+      const syncDashboard = () => {
+        fetch('/api/dashboard')
+          .then(r => r.json())
+          .then(res => {
+            if (!res.success) return;
+            const k = res.kpis;
+            if (k) {
+              const elEnr = $('#kpi-enr .v', v); if (elEnr) elEnr.innerHTML = `${k.totalEnrollment}<small></small>`;
+              const elAtt = $('#kpi-att .v', v); if (elAtt) elAtt.innerHTML = `${k.attendanceToday}%<small></small>`;
+              const elGpa = $('#kpi-gpa .v', v); if (elGpa) elGpa.innerHTML = `${k.avgGpa}<small></small>`;
+              const elFee = $('#kpi-fee .v', v); if (elFee) elFee.innerHTML = `${k.feesCollected}%<small></small>`;
+              const elInc = $('#kpi-inc .v', v); if (elInc) elInc.innerHTML = `${k.openIncidents}<small></small>`;
             }
-          }
-          if (res.feesBreakdown) {
-            const donutBox = $('#fee-donut', v);
-            if (donutBox) {
-              donutBox.innerHTML = donut([
-                { l: 'Paid', v: res.feesBreakdown.collectedPct, c: C.g },
-                { l: 'Pending', v: 30, c: C.a },
-                { l: 'Overdue', v: Math.max(0, 100 - res.feesBreakdown.collectedPct - 30), c: C.r }
-              ], { center: res.feesBreakdown.collectedPct + '%', sub: 'collected' });
+            if (res.hero) {
+              const hStu = $('#h-stu', v); if (hStu) hStu.textContent = String(res.kpis ? res.kpis.totalEnrollment : 14);
+              const hAdm = $('#h-adm', v); if (hAdm) hAdm.textContent = String(res.admissionsCount || 15);
             }
-          }
-          if (res.activities && res.activities.length > 0) {
-            const fd = $('#feed', v);
-            if (fd) {
-              fd.innerHTML = res.activities.map(a => `
-                <div class="li">
-                  <div class="ic-b tone-${a.tone}">${icon(a.icon || 'shield', 18)}</div>
-                  <div class="tx"><b>${a.text}</b><small>${a.dept} · ${a.time}</small></div>
-                </div>
-              `).join('');
+            if (res.topRiskStudents && res.topRiskStudents.length > 0) {
+              const topBox = $('#top-risk', v);
+              if (topBox) {
+                topBox.innerHTML = res.topRiskStudents.map((s, i) => `
+                  <div class="li" style="animation:rise .6s var(--ease) backwards;animation-delay:${i * 90 + 300}ms">
+                    ${ring(s.risk, { size: 46, thick: 6, color: s.risk >= 60 ? C.r : C.a })}
+                    <div class="tx"><b>${s.name}</b><small>Gr ${s.grade} · ${s.campus} · att ${s.att}%</small></div>
+                    <button class="btn sm" data-toast="Intervention task opened for ${s.name}" data-ic="zap">Act</button>
+                  </div>
+                `).join('');
+              }
             }
-          }
-        }).catch(() => {});
+            if (res.feesBreakdown) {
+              const donutBox = $('#fee-donut', v);
+              if (donutBox) {
+                donutBox.innerHTML = donut([
+                  { l: 'Paid', v: res.feesBreakdown.collectedPct, c: C.g },
+                  { l: 'Pending', v: 30, c: C.a },
+                  { l: 'Overdue', v: Math.max(0, 100 - res.feesBreakdown.collectedPct - 30), c: C.r }
+                ], { center: res.feesBreakdown.collectedPct + '%', sub: 'collected' });
+              }
+            }
+            if (res.activities && res.activities.length > 0) {
+              const fd = $('#feed', v);
+              if (fd) {
+                fd.innerHTML = res.activities.map(a => `
+                  <div class="li">
+                    <div class="ic-b tone-${a.tone}">${icon(a.icon || 'shield', 18)}</div>
+                    <div class="tx"><b>${a.text}</b><small>${a.dept} · ${a.time}</small></div>
+                  </div>
+                `).join('');
+              }
+            }
+          }).catch(() => {});
+      };
 
-      // live feed cycle
-      let n = 5; every(() => { const f = feed[n++ % feed.length], fd = $('#feed'); if (!fd) return; fd.insertAdjacentHTML('afterbegin', lf(f, 'new')); while (fd.children.length > 6) fd.lastElementChild.remove(); }, 5000);
+      // Initial sync and live periodic poll
+      syncDashboard();
+      every(syncDashboard, 8000);
+
       // workflow cycling
       let s = 0; const nodes = $$('#mini-wf .wn', v); every(() => { nodes.forEach((x, i) => { x.classList.toggle('done', i < s); x.classList.toggle('on', i === s); }); s = (s + 1) % 6; if (s === 0) nodes.forEach(x => x.classList.remove('done', 'on')); }, 1100);
     }

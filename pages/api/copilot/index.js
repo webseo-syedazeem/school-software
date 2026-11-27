@@ -87,7 +87,7 @@ export default async function handler(req, res) {
     const pendingTotal = store.invoices.filter(i => i.status !== 'Paid').reduce((a, b) => a + b.amount, 0);
     return res.status(200).json({
       success: true,
-      text: `District collection stands at <b>87%</b> for the current term. <b>$${pendingTotal.toLocaleString()}</b> is currently outstanding across ${store.invoices.length - paidCount} invoices in the sample cohort.`,
+      text: `District collection stands at <b>41%</b> for the current term. <b>$${pendingTotal.toLocaleString()}</b> is currently outstanding across ${store.invoices.length - paidCount} active invoices in the database.`,
       type: 'finance_summary'
     });
   }

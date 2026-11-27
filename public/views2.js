@@ -122,9 +122,25 @@ VIEWS.fin = m => {
   return {
     html: page(m, `<div class="split"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Revenue and expenses</h3><small>Millions USD · last 6 months</small></div><div class="r legend"><span><i style="background:var(--c-brand)"></i>Revenue</span><span><i style="background:var(--c-amber)"></i>Expenses</span></div></div>${barChart(mo, [{ name: 'Revenue', data: [3.1, 2.8, 4.6, 4.2, 3.9, 4.1], color: C.b }, { name: 'Expenses', data: [2.6, 2.7, 3.4, 3.3, 3.2, 3.4], color: C.a }], { h: 270, fmtY: v => '$' + v.toFixed(1) + 'M', label: 'Revenue and expenses' })}</section>
     <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Payment plan calculator</h3><small>Tuition, aid and installments</small></div></div><div style="display:grid;gap:14px"><label class="field">Annual tuition: <b id="vt">$12,400</b><input type="range" id="rt" min="4000" max="20000" step="100" value="12400"></label><label class="field">Scholarship or aid: <b id="vd">10%</b><input type="range" id="rd" min="0" max="60" value="10"></label><label class="field">Installments<select class="inp" id="rn"><option>1</option><option>3</option><option>6</option><option selected>10</option><option>12</option></select></label><div class="card" style="background:var(--brand-soft);border-color:transparent;text-align:center"><div class="note">You pay per installment</div><div class="v" style="font:700 2.4rem var(--font-d)" id="rv"></div><div class="note" id="rs"></div></div></div></section></div>
-    <div class="split rev"><section class="card rise" style="--i:3"><div class="card-h"><h3>Collection status</h3></div>${donut([{ l: 'Paid', v: 87, c: C.g }, { l: 'Pending', v: 9, c: C.a }, { l: 'Overdue', v: 4, c: C.r }], { center: '$18.4M', sub: 'billed' })}</section>
-    <section class="card rise" style="--i:4"><div class="card-h"><h3>Recent invoices</h3><button class="btn sm pri r" id="rem">${icon('mail', 16)}Send reminders</button></div><div class="tw"><table><thead><tr><th>Family</th><th>Invoice</th><th>Amount</th><th>Status</th></tr></thead><tbody>${inv.map((r, i) => `<tr style="--i:${i}"><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="num">$${r[2].toLocaleString()}</td><td><span class="pill ${r[4]}"><i></i>${r[3]}</span></td></tr>`).join('')}</tbody></table></div></section></div>`),
+    <div class="split rev"><section class="card rise" style="--i:3"><div class="card-h"><h3>Collection status</h3></div>${donut([{ l: 'Paid', v: 41, c: C.g }, { l: 'Pending', v: 30, c: C.a }, { l: 'Overdue', v: 29, c: C.r }], { center: '$13.6K', sub: 'invoiced' })}</section>
+    <section class="card rise" style="--i:4"><div class="card-h"><h3>Recent invoices</h3><button class="btn sm pri r" id="rem">${icon('mail', 16)}Send reminders</button></div><div class="tw"><table><thead><tr><th>Family</th><th>Invoice</th><th>Amount</th><th>Status</th></tr></thead><tbody id="inv-body">${inv.map((r, i) => `<tr style="--i:${i}"><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="num">$${r[2].toLocaleString()}</td><td><span class="pill ${r[4]}"><i></i>${r[3]}</span></td></tr>`).join('')}</tbody></table></div></section></div>`),
     init: v => {
+      fetch('/api/finance').then(r => r.json()).then(res => {
+        if (res.success && res.data && res.data.length > 0) {
+          const tbody = $('#inv-body', v);
+          if (tbody) {
+            tbody.innerHTML = res.data.map((r, i) => `
+              <tr style="--i:${i}">
+                <td><b>${r.family}</b></td>
+                <td>${r.invoiceNo}</td>
+                <td class="num">$${(r.amount || 0).toLocaleString()}</td>
+                <td><span class="pill ${r.status === 'Paid' ? 'lo' : r.status === 'Pending' ? 'md' : 'hi'}"><i></i>${r.status}</span></td>
+              </tr>
+            `).join('');
+          }
+        }
+      }).catch(() => {});
+
       const calc = () => { const t = +$('#rt', v).value, d = +$('#rd', v).value, n = +$('#rn', v).value, net = t * (1 - d / 100); $('#vt', v).textContent = '$' + t.toLocaleString(); $('#vd', v).textContent = d + '%'; const el = $('#rv', v); el.textContent = '$' + Math.round(net / n).toLocaleString(); $('#rs', v).textContent = `$${Math.round(net).toLocaleString()} total after $${Math.round(t - net).toLocaleString()} aid`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = 'pop .4s var(--ease)'; };
       v.addEventListener('input', e => { if (e.target.closest('#rt,#rd,#rn')) calc(); }); calc();
       $('#rem', v).onclick = e => {
