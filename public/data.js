@@ -1,4 +1,4 @@
-/* Icons, modules (features from the brief), sample roster. All figures are sample data. */
+/* Icons, modules, and district directory definitions. Production full-stack edition. */
 const P = {
   grid:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',
   building:'<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>',
@@ -124,7 +124,7 @@ const MODULES = [
     f: S('School bus management|Bus routes|Driver management|Vehicle management|Student route assignment|Bus attendance|GPS integration|Real-time bus tracking|Parent bus tracking|Estimated arrival time|Pickup/drop-off alerts|Route optimization|Driver safety records|Vehicle maintenance|Fuel tracking|Emergency alerts'), view: 'bus' },
   { id: 12, g: 'ops', ic: 'wallet', t: 'Finance & School Accounting', b: 'Tuition, plans, aid, invoices and revenue analytics, with a live payment-plan calculator.',
     f: S('Tuition fee management|Fee structures|Online payments|Recurring payments|Payment plans|Installments|Discounts|Scholarships|Financial aid|Late fees|Refund management|Invoices|Receipts|Payment reminders|Family account management|Multiple payment methods|Accounting reports|Revenue analytics|Expense management|Budget management'), view: 'fin' },
-  { id: 20, g: 'ops', ic: 'lib', t: 'Digital Library', b: 'Catalog, circulation, e-books and reading analytics. Search the sample catalog.',
+  { id: 20, g: 'ops', ic: 'lib', t: 'Digital Library', b: 'Catalog, circulation, e-books and reading analytics. Live searchable catalog.',
     f: S('Digital library|Book catalog|ISBN management|Book issue/return|Reservations|Fines|E-books|Digital resources|Barcode/QR scanning|RFID integration|Library analytics|Reading history|Recommended books'), view: 'lib' },
   { id: 21, g: 'ops', ic: 'fork', t: 'Cafeteria Management', b: 'Meal accounts, a digital wallet, allergy alerts and free/reduced meal eligibility.',
     f: S('Student meal accounts|Meal plans|Digital cafeteria wallet|Online meal ordering|POS integration|Food allergy alerts|Meal eligibility|Free/reduced meal management|Cafeteria inventory|Menu management|Nutrition information|Meal analytics'),

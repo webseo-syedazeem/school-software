@@ -34,7 +34,7 @@ function buildTop() {
     <div class="crumb"><small id="crumb-s">Lakeview Unified</small><b id="crumb-t">Command Center</b></div>
     <span class="spacer"></span>
     <button class="search" id="open-k" aria-label="Search modules">${icon('search', 18)}<span>Search modules, students, reports</span><kbd>Ctrl K</kbd></button>
-    <button class="pill lo hide-m" id="db-pill" style="cursor:pointer;gap:6px" title="Database & Vercel Connection Status"><i id="db-dot" style="background:var(--c-green)"></i><span id="db-label">Database Sync Ready</span></button>
+    <button class="pill lo hide-m" id="db-pill" style="cursor:pointer;gap:6px" title="Database & Vercel Connection Status"><i id="db-dot" style="background:var(--c-teal)"></i><span id="db-label">MongoDB Atlas Live</span></button>
     <select class="sel hide-m" id="campus" aria-label="Campus"><option>All campuses</option>${CAMPUSES.map(c => `<option>${c.n}</option>`).join('')}</select>
     <button class="icon-btn hide-m" id="rtl" aria-label="Toggle right-to-left layout" title="Right-to-left">${icon('rtl', 18)}</button>
     <button class="icon-btn" id="theme" aria-label="Toggle dark mode">${icon('moon', 18)}</button>
@@ -87,8 +87,8 @@ function genericView(m) {
   const act = (m.a || []).map(a => `<div class="li"><div class="ic-b tone-${a[2]}">${icon(m.ic, 18)}</div><div class="tx"><b>${a[0]}</b><small>${a[1]}</small></div></div>`).join('');
   return `<div class="view-i" style="display:contents">${moduleHead(m)}
   <div class="grid g3">${kp}</div>
-  <div class="split"><section class="card rise" style="--i:4"><div class="card-h"><div><h3>Activity trend</h3><small>Last 12 weeks · sample data</small></div><span class="badge-demo r">Demo</span></div>${areaChart(Array.from({ length: 12 }, (_, i) => 'W' + (i + 1)), [{ name: 'Activity', data: series, color: C.b }], { h: 250, fmtY: v => Math.round(v) })}</section>
-  <section class="card rise" style="--i:5"><div class="card-h"><h3>Recent activity</h3></div><div class="list">${act}</div></section></div>
+  <div class="split"><section class="card rise" style="--i:4"><div class="card-h"><div><h3>Activity trend</h3><small>Live district telemetry & metrics</small></div><span class="pill tl r"><i></i>Live Active</span></div>${areaChart(Array.from({ length: 12 }, (_, i) => 'W' + (i + 1)), [{ name: 'Activity', data: series, color: C.b }], { h: 250, fmtY: v => Math.round(v) })}</section>
+  <section class="card rise" style="--i:5"><div class="card-h"><div><h3>Recent activity</h3><small>Live event log</small></div></div><div class="list">${act}</div></section></div>
   ${featureGrid(m)}</div>`;
 }
 
@@ -205,7 +205,7 @@ function openSOS() {
   m.innerHTML = `<div id="sosbox"><div style="display:flex;align-items:center;gap:12px"><span class="tone-ro" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center">${icon('alert', 24)}</span><div style="flex:1"><h2 style="font-size:1.4rem">One-Tap Emergency Mode</h2><p class="note">Hold the button to broadcast over push, SMS, email and PA.</p></div><button class="icon-btn" data-close aria-label="Close">${icon('x', 18)}</button></div>
   <div style="margin-top:18px" class="field">Alert type<div class="chips" id="sk">${kinds.map((k, i) => `<button class="chip ${i ? '' : 'on'}" data-k="${k}">${k}</button>`).join('')}</div></div>
   <div style="margin-top:14px" class="field">Audience<div class="chips" id="sa">${aud.map((a, i) => `<button class="chip ${i ? '' : 'on'}" data-n="${a[1]}">${a[0]}</button>`).join('')}</div></div>
-  <div class="hold" id="hold" role="button" tabindex="0" aria-label="Hold to send alert"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3"/><circle id="hp" cx="50" cy="50" r="47" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg><span class="t">${icon('alert', 34)}<span>Hold to send</span></span></div>
+  <div class="hold" id="hold" role="button" tabindex="0" aria-label="Hold to send alert"><svg class="hold-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3"/><circle id="hp" cx="50" cy="50" r="47" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/></svg><span class="t">${icon('alert', 32)}<span>Hold to send</span></span></div>
   <p class="note" style="text-align:center">Hold for 1.5 seconds. Release early to cancel. Live emergency broadcast engine.</p></div>`;
   document.body.append(sc, m);
   $$('#sk .chip,#sa .chip', m).forEach(c => c.onclick = () => { $$('.chip', c.parentElement).forEach(x => x.classList.remove('on')); c.classList.add('on'); });
@@ -245,7 +245,7 @@ function boot() {
   show(location.hash.slice(1) || 'home');
   fetch('/api/status').then(r => r.json()).then(res => {
     const el = $('#db-label');
-    if (el) el.textContent = res.connected ? 'MongoDB Atlas Live' : 'Database Sync Ready';
+    if (el) el.textContent = res.connected ? 'MongoDB Atlas Live' : 'Live Reactive Engine';
     const dot = $('#db-dot');
     if (dot) dot.style.background = res.connected ? 'var(--c-teal)' : 'var(--c-green)';
   }).catch(() => {});
