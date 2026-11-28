@@ -1,217 +1,447 @@
-/* Views part 3: AI education tools, teacher/student/parent portals, operations & platform modules */
+/* Views part 3: generic record modules, teaching tools, portals, care & safety, platform */
 const bindTabs = (root, sel, cb) => $$(sel, root).forEach(t => t.onclick = () => { $$(sel, root).forEach(x => x.classList.remove('on')); t.classList.add('on'); cb(t); });
+const inDays = (d, n) => d && d >= localISO() && d <= localISO(new Date(Date.now() + n * 864e5));
+const pill = (s, map = {}) => s ? `<span class="pill ${map[s] || 'bl'}"><i></i>${esc(s)}</span>` : '<span class="muted">—</span>';
+const OK = { Active: 'lo', Open: 'md', Approved: 'lo', Pending: 'md', Rejected: 'hi', Closed: 'bl', Scheduled: 'bl', Completed: 'lo', 'Results published': 'vi', 'On route': 'lo', 'At depot': 'bl', Maintenance: 'md', 'Out of service': 'hi', Signed: 'lo', 'Awaiting signature': 'md', Draft: 'bl', Archived: 'bl', Logged: 'tl', Sent: 'lo', 'In use': 'lo', 'In storage': 'bl', 'Under repair': 'md', Retired: 'hi', Submitted: 'bl', Accepted: 'lo', Waitlisted: 'md', Planning: 'vi', Awarded: 'lo', Applied: 'bl', Ongoing: 'lo', 'On leave': 'md', Inactive: 'hi', Planned: 'bl', Configured: 'md', Live: 'lo', Upcoming: 'bl', Current: 'lo' };
 
-/* ===== AI education tools ===== */
+/* ===== Generic record module engine =====
+   cfg.tabs: [{ col, label, noun, fields, cols: [[key, header, render?]], kpis(rows, all) -> [[label, value, icon, tone, sub]], rowActions(row) -> html, onAction(act, row, reload) }] */
+function crudView(m, cfg) {
+  if (!cfg) return `${moduleHead(m)}${featureGrid(m)}`;
+  let tab = 0, data = {}, q = '';
+  const T = () => cfg.tabs[tab];
+  return {
+    html: `${moduleHead(m, `<button class="btn pri" id="cr-add">${icon('plus', 18)}<span id="cr-add-l">Add</span></button>`)}
+    <div class="grid g4" id="cr-k">${loading()}</div>
+    <section class="card rise" style="--i:2"><div class="card-h"><div class="tools">${cfg.tabs.length > 1 ? `<div class="tabs" id="cr-t">${cfg.tabs.map((t, i) => `<button class="tab ${i ? '' : 'on'}" data-i="${i}">${t.label}</button>`).join('')}</div>` : `<h3>${cfg.tabs[0].label}</h3>`}<input class="inp" id="cr-q" placeholder="Search" aria-label="Search records"></div><div class="r"><button class="btn sm" id="cr-exp">${icon('dl', 16)}Export CSV</button></div></div><div class="tw" id="cr-tb">${loading()}</div></section>
+    <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Recent activity</h3><small>Changes recorded in this module</small></div></div><div class="list" id="cr-a">${loading()}</div></section>${featureGrid(m)}`,
+    init: v => {
+      const all = () => data;
+      const render = () => {
+        const t = T(), rows = (data[t.col] || []).filter(r => !q || Object.values(r).some(x => (typeof x === 'string' || typeof x === 'number') && String(x).toLowerCase().includes(q)));
+        $('#cr-add-l', v).textContent = 'Add ' + (t.noun || 'record').toLowerCase();
+        const k = cfg.kpis ? cfg.kpis(all()) : [];
+        $('#cr-k', v).innerHTML = k.map((x, i) => kpiCard(x[0], x[1] == null ? '<span class="muted">—</span>' : typeof x[1] === 'number' ? num(x[1]) : esc(x[1]), x[2], x[3], x[4] || '', i + 1)).join('');
+        $('#cr-k', v).style.display = k.length ? '' : 'none';
+        countUp($('#cr-k', v));
+        $('#cr-tb', v).innerHTML = rows.length ? `<table><thead><tr>${t.cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr style="--i:${Math.min(i, 20)}">${t.cols.map((c, j) => `<td>${c[2] ? c[2](r) : (r[c[0]] === undefined || r[c[0]] === '' ? '<span class="muted">—</span>' : j === 0 ? `<b>${esc(r[c[0]])}</b>` : esc(r[c[0]]))}</td>`).join('')}<td><div class="acts">${t.rowActions ? t.rowActions(r) : ''}<button class="icon-btn" data-e="${r.id}" aria-label="Edit">${icon('edit', 14)}</button><button class="icon-btn" data-d="${r.id}" aria-label="Delete">${icon('trash', 14)}</button></div></td></tr>`).join('')}</tbody></table>`
+          : empty(m.ic, (data[t.col] || []).length ? 'No records match' : `No ${t.label.toLowerCase()} yet`, (data[t.col] || []).length ? 'Try a different search.' : `Add the first ${(t.noun || 'record').toLowerCase()} to get started.`, (data[t.col] || []).length ? '' : `<button class="btn sm pri" data-first>${icon('plus', 16)}Add ${(t.noun || 'record').toLowerCase()}</button>`);
+      };
+      const loadAct = async () => { try { const a = await API.list('activities', { 'f.module': m.id, limit: 200 }); $('#cr-a', v).innerHTML = a.length ? a.slice(0, 8).map(actItem).join('') : empty('bell', 'No activity yet', 'Records you add, edit or delete here are logged.'); } catch (e) { $('#cr-a', v).innerHTML = ''; } };
+      const load = async () => {
+        try { const res = await Promise.all(cfg.tabs.map(t => API.list(t.col, { campus: st.campus }))); cfg.tabs.forEach((t, i) => data[t.col] = res[i]); render(); }
+        catch (e) { $('#cr-tb', v).innerHTML = empty('alert', 'Could not load records', esc(e.message)); }
+        loadAct();
+      };
+      const edit = r => { const t = T(); formModal({ title: (r ? 'Edit ' : 'Add ') + (t.noun || 'record').toLowerCase(), fields: t.fields, values: r || {}, submit: r ? 'Save changes' : 'Add', onSubmit: async x => { if (t.before) t.before(x, r); r ? await API.update(t.col, r.id, x) : await API.create(t.col, x); toast(`${t.noun || 'Record'} ${r ? 'updated' : 'added'}`); load(); } }); };
+      $('#cr-add', v).onclick = () => edit(null);
+      $('#cr-q', v).oninput = e => { q = e.target.value.toLowerCase().trim(); render(); };
+      if (cfg.tabs.length > 1) bindTabs(v, '#cr-t .tab', b => { tab = +b.dataset.i; render(); });
+      v.addEventListener('click', async e => {
+        if (e.target.closest('[data-first]')) return edit(null);
+        const t = T(), rows = data[t.col] || [];
+        const ed = e.target.closest('[data-e]'); if (ed) return edit(rows.find(r => r.id === ed.dataset.e));
+        const dl = e.target.closest('[data-d]');
+        if (dl) { const r = rows.find(x => x.id === dl.dataset.d); if (await confirmBox(`Delete <b>${esc(r[t.fields[0].k] || t.noun)}</b>? This cannot be undone.`)) { try { await API.remove(t.col, r.id); toast('Deleted'); load(); } catch (err) { fail(err); } } return; }
+        const ac = e.target.closest('[data-act]');
+        if (ac && t.onAction) { const [act, id] = ac.dataset.act.split(':'); ac.disabled = true; try { await t.onAction(act, rows.find(r => r.id === id), load); } catch (err) { fail(err); } ac.disabled = false; }
+      });
+      $('#cr-exp', v).onclick = () => { const t = T(), rows = data[t.col] || []; if (!rows.length) return toast('Nothing to export', 'alert'); download(`${t.col}-${localISO()}.csv`, toCSV([...t.fields.map(f => f.l), 'Created'], rows.map(r => [...t.fields.map(f => r[f.k]), r.createdAt])), 'text/csv'); toast(`Exported ${rows.length} record(s)`, 'dl'); };
+      load();
+    }
+  };
+}
+function genericView(m) { return crudView(m, MODCFG[m.id]); }
+const act = (a, r, label, ic = 'check') => `<button class="btn sm" data-act="${a}:${r.id}">${icon(ic, 14)}${label}</button>`;
+const cnt = (rows, f) => (rows || []).filter(f).length;
+const sum = (rows, k) => (rows || []).reduce((a, r) => a + (Number(r[k]) || 0), 0);
+
+const MODCFG = {
+  1: { kpis: d => [['Campuses', d.campuses.length, 'building', 'bl'], ['Total capacity', sum(d.campuses, 'capacity') || null, 'users', 'tl'], ['Departments', d.departments.length, 'brief', 'vi'], ['Current academic year', (d.academicyears.find(y => y.status === 'Current') || {}).name || null, 'cal', 'am']],
+    tabs: [
+      { col: 'campuses', label: 'Campuses', noun: 'Campus', fields: [{ k: 'name', l: 'Campus name', req: true }, { k: 'code', l: 'Code' }, { k: 'type', l: 'Type', o: ['Pre-school', 'Elementary', 'Middle', 'High', 'K-12', 'College', 'Other'] }, { k: 'principal', l: 'Principal / head' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'capacity', l: 'Student capacity', t: 'number', min: 0 }, { k: 'status', l: 'Status', o: ['Active', 'Inactive'], def: 'Active', req: true }, { k: 'address', l: 'Address', t: 'textarea' }], cols: [['name', 'Campus'], ['type', 'Type'], ['principal', 'Principal'], ['capacity', 'Capacity'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'departments', label: 'Departments', noun: 'Department', fields: [{ k: 'name', l: 'Department', req: true }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'head', l: 'Head of department', o: 'teachers' }, { k: 'curriculum', l: 'Curriculum', ph: 'e.g. Cambridge, IB, National' }], cols: [['name', 'Department'], ['campus', 'Campus'], ['head', 'Head'], ['curriculum', 'Curriculum']] },
+      { col: 'academicyears', label: 'Academic years', noun: 'Academic year', fields: [{ k: 'name', l: 'Name', req: true, ph: 'e.g. 2026–27' }, { k: 'start', l: 'Start date', t: 'date' }, { k: 'end', l: 'End date', t: 'date' }, { k: 'status', l: 'Status', o: ['Upcoming', 'Current', 'Closed'], req: true }, { k: 'terms', l: 'Terms / semesters', ph: 'e.g. Fall, Spring' }], cols: [['name', 'Year'], ['start', 'Start', r => fmtDate(r.start)], ['end', 'End', r => fmtDate(r.end)], ['terms', 'Terms'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'announcements', label: 'Announcements', noun: 'Announcement', fields: [{ k: 'title', l: 'Title', req: true }, { k: 'audience', l: 'Audience', o: ['Everyone', 'Staff', 'Parents', 'Students'], def: 'Everyone' }, { k: 'campus', l: 'Campus', o: 'campuses', help: 'Blank = all campuses' }, { k: 'date', l: 'Date', t: 'date', def: () => localISO() }, { k: 'body', l: 'Message', t: 'textarea', req: true }], cols: [['title', 'Title'], ['audience', 'Audience'], ['campus', 'Campus', r => esc(r.campus || 'All')], ['date', 'Date', r => fmtDate(r.date)]] }
+    ] },
+  4: { kpis: d => [['Courses', d.courses.length, 'book', 'bl'], ['Assignments due in 7 days', cnt(d.assignments, a => inDays(a.dueDate, 7)), 'file', 'am'], ['Lesson plans', d.lessonplans.length, 'book', 'vi'], ['Subjects', new Set(d.courses.map(c => c.subject).filter(Boolean)).size, 'layers', 'tl']],
+    tabs: [
+      { col: 'courses', label: 'Course catalog', noun: 'Course', fields: [{ k: 'title', l: 'Course title', req: true }, { k: 'code', l: 'Code' }, { k: 'subject', l: 'Subject' }, { k: 'grade', l: 'Grade', o: GRADES }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'teacher', l: 'Teacher', o: 'teachers' }, { k: 'credits', l: 'Credits', t: 'number', min: 0 }, { k: 'prerequisites', l: 'Prerequisites' }, { k: 'objectives', l: 'Learning objectives', t: 'textarea' }], cols: [['title', 'Course'], ['code', 'Code'], ['subject', 'Subject'], ['grade', 'Grade'], ['teacher', 'Teacher']] },
+      { col: 'assignments', label: 'Homework & assignments', noun: 'Assignment', fields: [{ k: 'title', l: 'Title', req: true }, { k: 'type', l: 'Type', o: ['Homework', 'Assignment', 'Project', 'Worksheet', 'Reading'], def: 'Homework' }, { k: 'subject', l: 'Subject' }, { k: 'grade', l: 'Grade', o: GRADES, req: true }, { k: 'section', l: 'Section' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'teacher', l: 'Teacher', o: 'teachers' }, { k: 'dueDate', l: 'Due date', t: 'date', req: true }, { k: 'details', l: 'Instructions', t: 'textarea' }], cols: [['title', 'Title'], ['type', 'Type'], ['subject', 'Subject'], ['grade', 'Grade'], ['dueDate', 'Due', r => fmtDate(r.dueDate)], ['done', 'Completed', r => (r.completedBy || []).length + ' student(s)']] },
+      { col: 'lessonplans', label: 'Lesson plans', noun: 'Lesson plan', fields: [{ k: 'title', l: 'Lesson', req: true }, { k: 'subject', l: 'Subject' }, { k: 'grade', l: 'Grade', o: GRADES }, { k: 'teacher', l: 'Teacher', o: 'teachers' }, { k: 'date', l: 'Date', t: 'date' }, { k: 'objectives', l: 'Objectives', t: 'textarea' }, { k: 'activities', l: 'Activities', t: 'textarea' }, { k: 'resources', l: 'Resources / materials', t: 'textarea' }], cols: [['title', 'Lesson'], ['subject', 'Subject'], ['grade', 'Grade'], ['teacher', 'Teacher'], ['date', 'Date', r => fmtDate(r.date)]] }
+    ] },
+  6: { kpis: d => [['Teachers', d.teachers.length, 'userCheck', 'bl'], ['Active', cnt(d.teachers, t => (t.status || 'Active') === 'Active'), 'check', 'gr'], ['On leave', cnt(d.teachers, t => t.status === 'On leave'), 'cal', 'am'], ['Certifications expiring ≤ 60 days', cnt(d.certifications, c => inDays(c.expiry, 60)), 'badge', 'ro']],
+    tabs: [
+      { col: 'teachers', label: 'Teachers', noun: 'Teacher', fields: [{ k: 'name', l: 'Full name', req: true }, { k: 'employeeId', l: 'Employee ID' }, { k: 'subject', l: 'Main subject(s)' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'department', l: 'Department', o: 'departments' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'qualification', l: 'Qualification' }, { k: 'joinDate', l: 'Joining date', t: 'date' }, { k: 'maxPeriods', l: 'Max periods / week', t: 'number', min: 0 }, { k: 'status', l: 'Status', o: ['Active', 'On leave', 'Inactive'], def: 'Active', req: true }, { k: 'notes', l: 'Notes (PD, observations…)', t: 'textarea' }], cols: [['name', 'Teacher'], ['subject', 'Subject'], ['campus', 'Campus'], ['phone', 'Phone'], ['status', 'Status', r => pill(r.status || 'Active', OK)]] },
+      { col: 'substitutions', label: 'Substitutions', noun: 'Substitution', fields: [{ k: 'date', l: 'Date', t: 'date', req: true, def: () => localISO() }, { k: 'absentTeacher', l: 'Absent teacher', o: 'teachers', req: true }, { k: 'substitute', l: 'Substitute', o: 'teachers', req: true }, { k: 'className', l: 'Class' }, { k: 'period', l: 'Period(s)' }, { k: 'status', l: 'Status', o: ['Pending', 'Confirmed', 'Completed'], def: 'Pending' }], cols: [['date', 'Date', r => fmtDate(r.date)], ['absentTeacher', 'Absent'], ['substitute', 'Substitute'], ['className', 'Class'], ['status', 'Status', r => pill(r.status, { Confirmed: 'lo', Completed: 'bl', Pending: 'md' })]] },
+      { col: 'certifications', label: 'Certifications', noun: 'Certification', fields: [{ k: 'teacher', l: 'Teacher', o: 'teachers', req: true }, { k: 'name', l: 'Certification', req: true }, { k: 'issuer', l: 'Issuer' }, { k: 'issued', l: 'Issued', t: 'date' }, { k: 'expiry', l: 'Expires', t: 'date' }], cols: [['name', 'Certification'], ['teacher', 'Teacher'], ['issuer', 'Issuer'], ['expiry', 'Expires', r => r.expiry ? `${fmtDate(r.expiry)}${r.expiry < localISO() ? ' <span class="pill hi">Expired</span>' : inDays(r.expiry, 60) ? ' <span class="pill md">Soon</span>' : ''}` : '—']] }
+    ] },
+  9: { kpis: d => [['Exams scheduled', cnt(d.exams, e => e.status === 'Scheduled'), 'cal', 'bl'], ['Next 14 days', cnt(d.exams, e => inDays(e.date, 14)), 'clock', 'am'], ['Results published', cnt(d.exams, e => e.status === 'Results published'), 'check', 'gr'], ['Questions in bank', d.questions.length, 'file', 'vi']],
+    tabs: [
+      { col: 'exams', label: 'Exam schedule', noun: 'Exam', fields: [{ k: 'title', l: 'Exam', req: true }, { k: 'subject', l: 'Subject' }, { k: 'grade', l: 'Grade', o: GRADES }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'date', l: 'Date', t: 'date', req: true }, { k: 'time', l: 'Start time', t: 'time' }, { k: 'duration', l: 'Duration (minutes)', t: 'number', min: 0 }, { k: 'room', l: 'Room(s)' }, { k: 'mode', l: 'Mode', o: ['Offline', 'Online'], def: 'Offline' }, { k: 'invigilator', l: 'Invigilator', o: 'teachers' }, { k: 'maxMarks', l: 'Maximum marks', t: 'number', min: 0 }, { k: 'status', l: 'Status', o: ['Scheduled', 'Completed', 'Results published'], def: 'Scheduled', req: true }, { k: 'seating', l: 'Seating plan / notes', t: 'textarea' }], cols: [['title', 'Exam'], ['subject', 'Subject'], ['grade', 'Grade'], ['date', 'Date', r => fmtDate(r.date) + (r.time ? ' · ' + esc(r.time) : '')], ['room', 'Room'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'questions', label: 'Question bank', noun: 'Question', fields: [{ k: 'question', l: 'Question', t: 'textarea', req: true }, { k: 'type', l: 'Type', o: ['MCQ', 'True/False', 'Short answer', 'Essay', 'Matching'], def: 'MCQ' }, { k: 'subject', l: 'Subject' }, { k: 'grade', l: 'Grade', o: GRADES }, { k: 'difficulty', l: 'Difficulty', o: ['Easy', 'Medium', 'Hard'] }, { k: 'options', l: 'Options (for MCQ)', ph: 'A; B; C; D' }, { k: 'answer', l: 'Answer / marking key', t: 'textarea' }], cols: [['question', 'Question', r => `<b>${esc(String(r.question).slice(0, 90))}${String(r.question).length > 90 ? '…' : ''}</b>`], ['type', 'Type'], ['subject', 'Subject'], ['grade', 'Grade'], ['difficulty', 'Difficulty']] }
+    ] },
+  11: { kpis: d => [['Buses', d.buses.length, 'bus', 'bl'], ['On route', cnt(d.buses, b => b.status === 'On route'), 'pin', 'gr'], ['Riders / seats', d.buses.length ? `${sum(d.buses, 'riders')} / ${sum(d.buses, 'capacity')}` : null, 'users', 'tl'], ['In maintenance', cnt(d.buses, b => b.status === 'Maintenance'), 'alert', 'am']],
+    tabs: [
+      { col: 'buses', label: 'Fleet & routes', noun: 'Bus', fields: [{ k: 'busNo', l: 'Bus number', req: true }, { k: 'route', l: 'Route / stops', ph: 'e.g. Model Town → Main Campus' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'driver', l: 'Driver name' }, { k: 'driverPhone', l: 'Driver phone', t: 'tel' }, { k: 'registration', l: 'Vehicle registration' }, { k: 'capacity', l: 'Seats', t: 'number', min: 0 }, { k: 'riders', l: 'Assigned riders', t: 'number', min: 0 }, { k: 'morning', l: 'Morning pickup start', t: 'time' }, { k: 'afternoon', l: 'Afternoon drop-off start', t: 'time' }, { k: 'status', l: 'Status', o: ['On route', 'At depot', 'Maintenance', 'Out of service'], def: 'At depot', req: true }], cols: [['busNo', 'Bus'], ['route', 'Route'], ['driver', 'Driver'], ['riders', 'Riders', r => r.capacity ? `${esc(r.riders || 0)} / ${esc(r.capacity)}${Number(r.riders) > Number(r.capacity) ? ' <span class="pill hi">Over</span>' : ''}` : esc(r.riders || '—')], ['status', 'Status', r => pill(r.status, OK)]],
+        rowActions: r => r.status === 'On route' ? act('depot', r, 'Arrived', 'home') : act('route', r, 'Depart', 'bus'),
+        onAction: async (a, r, reload) => { await API.update('buses', r.id, { status: a === 'route' ? 'On route' : 'At depot', _log: `Bus ${r.busNo} ${a === 'route' ? 'departed on route' : 'arrived at depot'}` }); toast(`Bus ${r.busNo} ${a === 'route' ? 'on route' : 'at depot'}`, 'bus'); reload(); } },
+      { col: 'maintenance', label: 'Maintenance & fuel', noun: 'Maintenance record', fields: [{ k: 'bus', l: 'Bus', o: 'buses', req: true }, { k: 'date', l: 'Date', t: 'date', def: () => localISO(), req: true }, { k: 'type', l: 'Type', o: ['Service', 'Repair', 'Inspection', 'Fuel', 'Tyres', 'Other'] }, { k: 'cost', l: 'Cost', t: 'number', min: 0 }, { k: 'odometer', l: 'Odometer' }, { k: 'notes', l: 'Notes', t: 'textarea' }], cols: [['bus', 'Bus'], ['date', 'Date', r => fmtDate(r.date)], ['type', 'Type'], ['cost', 'Cost', r => r.cost ? money(r.cost) : '—']] }
+    ] },
+  19: { kpis: d => [['Messages logged', d.messages.length, 'mail', 'bl'], ['This week', cnt(d.messages, x => (x.createdAt || '') >= localISO(new Date(Date.now() - 7 * 864e5))), 'clock', 'tl'], ['Templates', d.templates.length, 'file', 'vi'], ['Delivery providers live', ['SendGrid', 'Twilio', 'Firebase Push'].filter(n => (st.settings.connectors || {})[n] === 'Live').length, 'plug', 'am', 'Set in Integrations & API']],
+    tabs: [
+      { col: 'messages', label: 'Messages', noun: 'Message', fields: [{ k: 'title', l: 'Subject', req: true }, { k: 'audience', l: 'Audience', req: true, ph: 'e.g. All parents, Grade 5 parents, Staff' }, { k: 'channel', l: 'Channel', o: ['Email', 'SMS', 'Push', 'Notice board', 'Phone call', 'Letter'], def: 'Email' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'language', l: 'Language', def: 'English' }, { k: 'status', l: 'Status', o: ['Draft', 'Logged', 'Sent'], def: 'Logged', help: 'Mark Sent once delivered through your provider' }, { k: 'body', l: 'Message', t: 'textarea', req: true, rows: 5 }], cols: [['title', 'Subject'], ['audience', 'Audience'], ['channel', 'Channel'], ['createdAt', 'Date', r => fmtDate(r.createdAt)], ['status', 'Status', r => pill(r.status, OK)]],
+        rowActions: r => r.status !== 'Sent' ? act('sent', r, 'Mark sent', 'send') : '', onAction: async (a, r, reload) => { await API.update('messages', r.id, { status: 'Sent', sentAt: new Date().toISOString() }); reload(); } },
+      { col: 'templates', label: 'Templates', noun: 'Template', fields: [{ k: 'name', l: 'Template name', req: true }, { k: 'channel', l: 'Channel', o: ['Email', 'SMS', 'Push'] }, { k: 'body', l: 'Text', t: 'textarea', req: true, rows: 5, help: 'Use placeholders such as {student} or {date} in your own workflow' }], cols: [['name', 'Template'], ['channel', 'Channel'], ['body', 'Text', r => esc(String(r.body || '').slice(0, 80))]] }
+    ] },
+  21: { kpis: d => [['Menus planned', d.meals.length, 'fork', 'bl'], ['Meal accounts', d.mealaccounts.length, 'wallet', 'tl'], ['Free / reduced', cnt(d.mealaccounts, a => a.eligibility === 'Free' || a.eligibility === 'Reduced'), 'users', 'gr'], ['Low balance (< 5)', cnt(d.mealaccounts, a => a.balance != null && a.balance !== '' && Number(a.balance) < 5), 'alert', 'am']],
+    tabs: [
+      { col: 'meals', label: 'Menu', noun: 'Menu', fields: [{ k: 'date', l: 'Date', t: 'date', req: true, def: () => localISO() }, { k: 'mealType', l: 'Meal', o: ['Breakfast', 'Lunch', 'Snack'], def: 'Lunch' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'items', l: 'Menu items', req: true, full: true }, { k: 'allergens', l: 'Allergens', ph: 'e.g. nuts, dairy, gluten' }, { k: 'servings', l: 'Servings', t: 'number', min: 0 }, { k: 'nutrition', l: 'Nutrition notes', t: 'textarea' }], cols: [['date', 'Date', r => fmtDate(r.date)], ['mealType', 'Meal'], ['items', 'Items'], ['allergens', 'Allergens', r => r.allergens ? `<span class="pill hi">${esc(r.allergens)}</span>` : '—'], ['servings', 'Servings']] },
+      { col: 'mealaccounts', label: 'Meal accounts', noun: 'Meal account', fields: [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'plan', l: 'Plan', o: ['Daily', 'Weekly', 'Monthly', 'Pay as you go'] }, { k: 'eligibility', l: 'Eligibility', o: ['Paid', 'Reduced', 'Free'], def: 'Paid' }, { k: 'balance', l: 'Wallet balance', t: 'number' }, { k: 'allergies', l: 'Food allergies' }], cols: [['student', 'Student'], ['plan', 'Plan'], ['eligibility', 'Eligibility', r => pill(r.eligibility, { Free: 'lo', Reduced: 'tl', Paid: 'bl' })], ['balance', 'Balance', r => r.balance === undefined || r.balance === '' ? '—' : money(r.balance)], ['allergies', 'Allergies', r => r.allergies ? `<span class="pill hi">${esc(r.allergies)}</span>` : '—']] }
+    ] },
+  22: { kpis: d => [['Tracked assets', d.assets.length, 'box', 'bl'], ['Asset value', sum(d.assets, 'cost') ? money(sum(d.assets, 'cost')) : null, 'coin', 'gr'], ['Warranties ending ≤ 60 days', cnt(d.assets, a => inDays(a.warrantyUntil, 60)), 'clock', 'am'], ['Low-stock items', cnt(d.stock, s => s.reorderLevel !== undefined && s.reorderLevel !== '' && Number(s.quantity) <= Number(s.reorderLevel)), 'alert', 'ro']],
+    tabs: [
+      { col: 'assets', label: 'Assets', noun: 'Asset', fields: [{ k: 'name', l: 'Asset', req: true }, { k: 'assetTag', l: 'Asset tag / barcode' }, { k: 'category', l: 'Category', o: ['Computer / laptop', 'Classroom equipment', 'Furniture', 'Lab equipment', 'Sports', 'Vehicle', 'Other'] }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'location', l: 'Room / location' }, { k: 'assignedTo', l: 'Assigned to' }, { k: 'purchaseDate', l: 'Purchase date', t: 'date' }, { k: 'cost', l: 'Cost', t: 'number', min: 0 }, { k: 'vendor', l: 'Vendor', o: 'vendors' }, { k: 'warrantyUntil', l: 'Warranty until', t: 'date' }, { k: 'status', l: 'Status', o: ['In use', 'In storage', 'Under repair', 'Retired'], def: 'In use' }, { k: 'notes', l: 'Maintenance notes', t: 'textarea' }], cols: [['name', 'Asset'], ['assetTag', 'Tag'], ['category', 'Category'], ['assignedTo', 'Assigned to'], ['warrantyUntil', 'Warranty', r => r.warrantyUntil ? fmtDate(r.warrantyUntil) + (inDays(r.warrantyUntil, 60) ? ' <span class="pill md">Soon</span>' : '') : '—'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'stock', label: 'Stock', noun: 'Stock item', fields: [{ k: 'item', l: 'Item', req: true }, { k: 'category', l: 'Category' }, { k: 'quantity', l: 'Quantity on hand', t: 'number', min: 0, req: true }, { k: 'unit', l: 'Unit', ph: 'e.g. boxes' }, { k: 'reorderLevel', l: 'Re-order level', t: 'number', min: 0 }, { k: 'vendor', l: 'Vendor', o: 'vendors' }, { k: 'campus', l: 'Campus', o: 'campuses' }], cols: [['item', 'Item'], ['quantity', 'On hand', r => `${esc(r.quantity)} ${esc(r.unit || '')}${r.reorderLevel !== undefined && r.reorderLevel !== '' && Number(r.quantity) <= Number(r.reorderLevel) ? ' <span class="pill hi">Re-order</span>' : ''}`], ['reorderLevel', 'Re-order at'], ['vendor', 'Vendor']] },
+      { col: 'vendors', label: 'Vendors', noun: 'Vendor', fields: [{ k: 'name', l: 'Vendor', req: true }, { k: 'category', l: 'Supplies' }, { k: 'contact', l: 'Contact person' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'address', l: 'Address', t: 'textarea' }], cols: [['name', 'Vendor'], ['category', 'Supplies'], ['contact', 'Contact'], ['phone', 'Phone']] }
+    ] },
+  23: { kpis: d => [['Clubs & teams', d.clubs.length, 'trophy', 'vi'], ['Members', sum(d.clubs, 'members'), 'users', 'bl'], ['Upcoming events (30 days)', cnt(d.events, e => inDays(e.date, 30)), 'cal', 'tl'], ['Volunteer hours', sum(d.volunteer, 'hours'), 'clock', 'gr']],
+    tabs: [
+      { col: 'clubs', label: 'Clubs & teams', noun: 'Club / team', fields: [{ k: 'name', l: 'Name', req: true }, { k: 'category', l: 'Category', o: ['Club', 'Sports team', 'Society', 'Student council', 'Other'] }, { k: 'advisor', l: 'Advisor / coach', o: 'teachers' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'members', l: 'Members', t: 'number', min: 0 }, { k: 'meeting', l: 'Meeting schedule' }, { k: 'status', l: 'Status', o: ['Active', 'Inactive'], def: 'Active' }], cols: [['name', 'Name'], ['category', 'Category'], ['advisor', 'Advisor'], ['members', 'Members'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'events', label: 'Events & trips', noun: 'Event', fields: [{ k: 'title', l: 'Event', req: true }, { k: 'type', l: 'Type', o: ['Event', 'Competition', 'Field trip', 'Sports fixture', 'Ceremony'] }, { k: 'date', l: 'Date', t: 'date', req: true }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'organizer', l: 'Organizer' }, { k: 'participants', l: 'Participants', t: 'number', min: 0 }, { k: 'result', l: 'Result / awards' }, { k: 'notes', l: 'Notes', t: 'textarea' }], cols: [['title', 'Event'], ['type', 'Type'], ['date', 'Date', r => fmtDate(r.date)], ['participants', 'Participants'], ['result', 'Result']] },
+      { col: 'volunteer', label: 'Volunteer hours', noun: 'Volunteer entry', fields: [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'activity', l: 'Activity', req: true }, { k: 'hours', l: 'Hours', t: 'number', min: 0, req: true }, { k: 'date', l: 'Date', t: 'date', def: () => localISO() }, { k: 'verifiedBy', l: 'Verified by' }], cols: [['student', 'Student'], ['activity', 'Activity'], ['hours', 'Hours'], ['date', 'Date', r => fmtDate(r.date)], ['verifiedBy', 'Verified by']] }
+    ] },
+  24: { kpis: d => [['College applications', d.college.length, 'cap', 'bl'], ['Deadlines ≤ 14 days', cnt(d.college, c => inDays(c.deadline, 14) && c.status !== 'Submitted'), 'clock', 'am'], ['Scholarships awarded', sum(d.scholarships.filter(s => s.status === 'Awarded'), 'amount') ? money(sum(d.scholarships.filter(s => s.status === 'Awarded'), 'amount')) : null, 'coin', 'gr'], ['Internships', d.internships.length, 'brief', 'tl']],
+    tabs: [
+      { col: 'college', label: 'Applications', noun: 'College application', fields: [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'institution', l: 'University / college', req: true }, { k: 'program', l: 'Program' }, { k: 'deadline', l: 'Deadline', t: 'date' }, { k: 'counselor', l: 'Counselor' }, { k: 'recommendation', l: 'Recommendation letter', o: ['Not needed', 'Requested', 'Drafted', 'Sent'] }, { k: 'status', l: 'Status', o: ['Planning', 'Submitted', 'Accepted', 'Rejected', 'Waitlisted'], def: 'Planning', req: true }, { k: 'notes', l: 'Notes', t: 'textarea' }], cols: [['student', 'Student'], ['institution', 'Institution'], ['program', 'Program'], ['deadline', 'Deadline', r => fmtDate(r.deadline)], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'scholarships', label: 'Scholarships', noun: 'Scholarship', fields: [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'name', l: 'Scholarship', req: true }, { k: 'amount', l: 'Amount', t: 'number', min: 0 }, { k: 'deadline', l: 'Deadline', t: 'date' }, { k: 'status', l: 'Status', o: ['Applied', 'Awarded', 'Rejected'], def: 'Applied' }], cols: [['name', 'Scholarship'], ['student', 'Student'], ['amount', 'Amount', r => r.amount ? money(r.amount) : '—'], ['status', 'Status', r => pill(r.status, OK)]] },
+      { col: 'internships', label: 'Internships', noun: 'Internship', fields: [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'organization', l: 'Organization', req: true }, { k: 'role', l: 'Role' }, { k: 'start', l: 'Start', t: 'date' }, { k: 'end', l: 'End', t: 'date' }, { k: 'status', l: 'Status', o: ['Planned', 'Ongoing', 'Completed'], def: 'Planned' }], cols: [['student', 'Student'], ['organization', 'Organization'], ['role', 'Role'], ['start', 'Start', r => fmtDate(r.start)], ['status', 'Status', r => pill(r.status, OK)]] }
+    ] },
+  28: { kpis: d => [['Staff headcount', cnt(d.staff, s => (s.status || 'Active') !== 'Inactive'), 'brief', 'bl'], ['Pending leave requests', cnt(d.leaves, l => l.status === 'Pending'), 'cal', 'am'], ['Open positions', sum(d.jobs.filter(j => j.status === 'Open'), 'positions') || cnt(d.jobs, j => j.status === 'Open'), 'users', 'tl'], ['On leave today', cnt(d.leaves, l => l.status === 'Approved' && l.from <= localISO() && l.to >= localISO()), 'clock', 'vi']],
+    tabs: [
+      { col: 'staff', label: 'Staff directory', noun: 'Staff member', fields: [{ k: 'name', l: 'Full name', req: true }, { k: 'employeeId', l: 'Employee ID' }, { k: 'position', l: 'Position', req: true }, { k: 'department', l: 'Department', o: 'departments' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'joinDate', l: 'Joining date', t: 'date' }, { k: 'contractEnd', l: 'Contract end', t: 'date' }, { k: 'status', l: 'Status', o: ['Active', 'On leave', 'Inactive'], def: 'Active', req: true }, { k: 'notes', l: 'Notes (training, reviews…)', t: 'textarea' }], cols: [['name', 'Name'], ['position', 'Position'], ['department', 'Department'], ['campus', 'Campus'], ['status', 'Status', r => pill(r.status || 'Active', OK)]] },
+      { col: 'leaves', label: 'Leave requests', noun: 'Leave request', fields: [{ k: 'employee', l: 'Employee', req: true, ph: 'Staff or teacher name' }, { k: 'type', l: 'Type', o: ['Annual', 'Sick', 'Casual', 'Maternity / paternity', 'Unpaid', 'Other'] }, { k: 'from', l: 'From', t: 'date', req: true }, { k: 'to', l: 'To', t: 'date', req: true }, { k: 'reason', l: 'Reason', t: 'textarea' }, { k: 'status', l: 'Status', o: ['Pending', 'Approved', 'Rejected'], def: 'Pending' }], cols: [['employee', 'Employee'], ['type', 'Type'], ['from', 'Dates', r => `${fmtDate(r.from)} → ${fmtDate(r.to)}`], ['status', 'Status', r => pill(r.status, OK)]],
+        before: x => { if (x.from && x.to && x.to < x.from) throw new Error('"To" date must be on or after "From" date'); },
+        rowActions: r => r.status === 'Pending' ? act('approve', r, 'Approve') + act('reject', r, 'Reject', 'x') : '',
+        onAction: async (a, r, reload) => { await API.update('leaves', r.id, { status: a === 'approve' ? 'Approved' : 'Rejected', decidedAt: new Date().toISOString(), _log: `Leave ${a === 'approve' ? 'approved' : 'rejected'}: ${r.employee}` }); toast(`Leave ${a === 'approve' ? 'approved' : 'rejected'}`); reload(); } },
+      { col: 'jobs', label: 'Recruitment', noun: 'Job opening', fields: [{ k: 'title', l: 'Position', req: true }, { k: 'department', l: 'Department', o: 'departments' }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'positions', l: 'Openings', t: 'number', min: 1, def: 1 }, { k: 'closingDate', l: 'Closing date', t: 'date' }, { k: 'applicants', l: 'Applicants (names / notes)', t: 'textarea' }, { k: 'status', l: 'Status', o: ['Open', 'Interviewing', 'Filled', 'Closed'], def: 'Open' }], cols: [['title', 'Position'], ['department', 'Department'], ['positions', 'Openings'], ['closingDate', 'Closes', r => fmtDate(r.closingDate)], ['status', 'Status', r => pill(r.status, { Open: 'md', Interviewing: 'vi', Filled: 'lo', Closed: 'bl' })]] }
+    ] },
+  29: { kpis: d => [['Documents', d.documents.length, 'folder', 'bl'], ['Awaiting signature', cnt(d.documents, x => x.status === 'Awaiting signature'), 'edit', 'am'], ['Signed', cnt(d.documents, x => x.status === 'Signed'), 'check', 'gr'], ['Expiring ≤ 30 days', cnt(d.documents, x => inDays(x.expiry, 30)), 'clock', 'ro']],
+    tabs: [{ col: 'documents', label: 'Document register', noun: 'Document', fields: [{ k: 'title', l: 'Document', req: true }, { k: 'category', l: 'Category', o: ['Admission', 'Transcript', 'Certificate', 'Medical', 'Contract', 'Policy', 'ID', 'Other'] }, { k: 'ownerType', l: 'Belongs to', o: ['Student', 'Staff', 'Institution'] }, { k: 'owner', l: 'Owner name', ph: 'Student or staff name' }, { k: 'version', l: 'Version', def: '1' }, { k: 'location', l: 'Storage location / link', ph: 'e.g. Drive link or cabinet #' }, { k: 'expiry', l: 'Expiry', t: 'date' }, { k: 'status', l: 'Status', o: ['Draft', 'Awaiting signature', 'Signed', 'Archived'], def: 'Draft' }, { k: 'notes', l: 'Notes', t: 'textarea' }], cols: [['title', 'Document'], ['category', 'Category'], ['owner', 'Owner'], ['version', 'Version'], ['status', 'Status', r => pill(r.status, OK)]],
+      rowActions: r => r.status === 'Awaiting signature' ? act('sign', r, 'Mark signed', 'edit') : '', onAction: async (a, r, reload) => { await API.update('documents', r.id, { status: 'Signed', signedAt: new Date().toISOString(), _log: `Document signed: ${r.title}` }); reload(); } }] }
+};
+
+/* ===== AI teaching tools (template-based) ===== */
 VIEWS.ai = m => {
   const syl = w => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const g = w.match(/[aeiouy]{1,2}/g); return Math.max(1, g ? g.length : 1); };
   const fk = t => { const s = (t.match(/[.!?]+/g) || []).length || 1, w = t.trim().split(/\s+/).filter(Boolean), n = w.length || 1, sy = w.reduce((a, x) => a + syl(x), 0); return Math.max(0, 0.39 * (n / s) + 11.8 * (sy / n) - 15.59); };
   const stems = { Remember: t => [`Define "${t}" and list its key terms.`, `State three facts about ${t}.`, `Who or what is most associated with ${t}?`], Apply: t => [`Solve a short problem that uses ${t}.`, `Show where ${t} appears in everyday life.`, `Demonstrate ${t} with a worked example.`], Analyze: t => [`Compare two approaches to ${t}. What are the trade-offs?`, `Why might ${t} fail in a new situation?`, `Break ${t} into its main parts and explain how they connect.`] };
   const tools = {
-    quiz: () => `<div class="grid g3"><label class="field">Topic<input class="inp" id="qt" value="Photosynthesis"></label><label class="field">Thinking level<select class="inp" id="ql"><option>Remember</option><option selected>Apply</option><option>Analyze</option></select></label><label class="field">Questions<select class="inp" id="qn"><option>3</option><option selected>5</option><option>6</option></select></label></div><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Generate quiz</button><div id="out" class="list" style="margin-top:16px"></div>`,
-    lesson: () => `<label class="field">Lesson topic<input class="inp" id="qt" value="Fractions on a number line"></label><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Draft 45-minute plan</button><div id="out" class="list" style="margin-top:16px"></div>`,
-    read: () => `<label class="field">Paste student writing<textarea class="inp" id="rt" rows="5" style="height:auto;padding:12px">The water cycle moves water between the ocean, the air and the land. Heat from the sun causes water to evaporate. It then cools, forms clouds and falls back to Earth as rain.</textarea></label><div class="split rev" style="margin-top:16px"><div id="rg" style="text-align:center"></div><div id="rd" style="align-self:center"></div></div>`,
-    plan: () => `<div class="grid g3"><label class="field">Days until exam<select class="inp" id="pd"><option>7</option><option selected>14</option><option>30</option></select></label><label class="field">Weak topics<input class="inp" id="pw" value="Fractions, Geometry, Word problems"></label><label class="field">Minutes per day<select class="inp" id="pm"><option>30</option><option selected>45</option><option>60</option></select></label></div><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Build revision plan</button><div id="out" class="list" style="margin-top:16px"></div>`
+    quiz: () => `<div class="grid g3"><label class="field">Topic<input class="inp" id="qt" placeholder="Enter a topic" required></label><label class="field">Thinking level<select class="inp" id="ql"><option>Remember</option><option selected>Apply</option><option>Analyze</option></select></label><label class="field">Questions<select class="inp" id="qn"><option>3</option><option selected>5</option><option>6</option></select></label></div><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Generate quiz</button><div id="out" class="list" style="margin-top:16px"></div>`,
+    lesson: () => `<label class="field">Lesson topic<input class="inp" id="qt" placeholder="Enter a lesson topic"></label><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Draft 45-minute plan</button><div id="out" class="list" style="margin-top:16px"></div>`,
+    read: () => `<label class="field">Paste any text (student writing, a passage, a worksheet)<textarea class="inp" id="rt" rows="6" placeholder="Paste text here"></textarea></label><div class="split rev" style="margin-top:16px"><div id="rg" style="text-align:center"></div><div id="rd" style="align-self:center"></div></div>`,
+    plan: () => `<div class="grid g3"><label class="field">Days until exam<select class="inp" id="pd"><option>7</option><option selected>14</option><option>30</option></select></label><label class="field">Weak topics (comma separated)<input class="inp" id="pw" placeholder="e.g. Fractions, Geometry"></label><label class="field">Minutes per day<select class="inp" id="pm"><option>30</option><option selected>45</option><option>60</option></select></label></div><button class="btn pri" id="go" style="margin-top:14px">${icon('sparkles', 18)}Build revision plan</button><div id="out" class="list" style="margin-top:16px"></div>`
   };
-  const reveal = (out, items) => { out.innerHTML = ''; items.forEach((h, i) => setTimeout(() => out.insertAdjacentHTML('beforeend', `<div class="li" style="align-items:flex-start;animation:rise .5s var(--ease)">${h}</div>`), i * 160)); };
+  const reveal = (out, items) => { out.innerHTML = ''; items.forEach((h, i) => setTimeout(() => out.insertAdjacentHTML('beforeend', `<div class="li" style="align-items:flex-start;animation:rise .5s var(--ease)">${h}</div>`), i * 120)); setTimeout(() => out.insertAdjacentHTML('beforeend', `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-copyout>${icon('file', 14)}Copy</button></div>`), items.length * 120 + 50); };
   return {
-    html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>AI teaching tools</h3><small>Live curriculum generator. Reading level computed via Flesch-Kincaid formula.</small></div><div class="tabs r" id="at"><button class="tab on" data-t="quiz">Quiz</button><button class="tab" data-t="lesson">Lesson plan</button><button class="tab" data-t="read">Reading level</button><button class="tab" data-t="plan">Study plan</button></div></div><div id="tool"></div></section>`),
+    html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Teaching tools</h3><small>Template-based generators; reading level uses the Flesch–Kincaid formula. Review output before use.</small></div><div class="tabs r" id="at"><button class="tab on" data-t="quiz">Quiz</button><button class="tab" data-t="lesson">Lesson plan</button><button class="tab" data-t="read">Reading level</button><button class="tab" data-t="plan">Study plan</button></div></div><div id="tool"></div></section>`),
     init: v => {
       const load = k => {
         $('#tool', v).innerHTML = tools[k](); const out = $('#out', v);
-        if (k === 'read') { const upd = () => { const g = fk($('#rt', v).value), lv = g < 5 ? 'Easy: early elementary' : g < 8 ? 'Middle grades' : g < 11 ? 'High school' : 'College level'; $('#rg', v).innerHTML = ring(Math.min(100, g * 7), { size: 130, thick: 12, color: C.v, text: false }) + `<div style="margin-top:-86px;position:relative;margin-bottom:52px"><b style="font:700 2rem var(--font-d)">${g.toFixed(1)}</b><div class="note">grade level</div></div>`; $('#rd', v).innerHTML = `<h3>${lv}</h3><p class="note" style="margin-top:6px">Aim for sentences under 20 words and common vocabulary to lower the level.</p>`; }; $('#rt', v).oninput = upd; upd(); return; }
+        if (k === 'read') { const upd = () => { const t = $('#rt', v).value.trim(); if (!t) { $('#rg', v).innerHTML = ''; $('#rd', v).innerHTML = '<p class="note">Paste text to measure its reading level.</p>'; return; } const g = fk(t), lv = g < 5 ? 'Easy: early elementary' : g < 8 ? 'Middle grades' : g < 11 ? 'High school' : 'College level'; $('#rg', v).innerHTML = ring(Math.min(100, g * 7), { size: 130, thick: 12, color: C.v, text: false }) + `<div style="margin-top:-86px;position:relative;margin-bottom:52px"><b style="font:700 2rem var(--font-d)">${g.toFixed(1)}</b><div class="note">grade level</div></div>`; $('#rd', v).innerHTML = `<h3>${lv}</h3><p class="note" style="margin-top:6px">${t.split(/\s+/).length} words · ${(t.match(/[.!?]+/g) || []).length || 1} sentence(s). Shorter sentences and common words lower the level.</p>`; }; $('#rt', v).oninput = upd; upd(); return; }
         $('#go', v).onclick = () => {
-          if (k === 'quiz') { const t = $('#qt', v).value || 'this topic', lv = $('#ql', v).value, n = +$('#qn', v).value, base = stems[lv](t); reveal(out, Array.from({ length: n }, (_, i) => `<div class="ic-b tone-vi">${i + 1}</div><div class="tx"><b>${base[i % 3]}</b><small>${lv} · ${i % 2 ? 'short answer' : 'worked response'}</small></div>`)); }
-          if (k === 'lesson') { const t = $('#qt', v).value || 'the topic'; reveal(out, [['Hook', 5, `Pose a real-world puzzle that needs ${t}.`], ['Direct teaching', 15, `Model ${t} with two examples and think aloud.`], ['Guided practice', 15, `Pairs work through graded problems on ${t}.`], ['Check for understanding', 7, 'Three-question exit ticket with instant feedback.'], ['Close', 3, `Students state one thing they learned about ${t}.`]].map(x => `<div class="ic-b tone-bl">${x[1]}m</div><div class="tx"><b>${x[0]}</b><small>${x[2]}</small></div>`)); }
-          if (k === 'plan') { const d = +$('#pd', v).value, mn = +$('#pm', v).value, w = $('#pw', v).value.split(',').map(x => x.trim()).filter(Boolean); const rows = Array.from({ length: Math.min(7, d) }, (_, i) => { const day = Math.max(1, Math.round((i + 1) * d / Math.min(7, d))); const last = i === Math.min(7, d) - 1; return `<div class="ic-b tone-tl">D${day}</div><div class="tx"><b>${last ? 'Mixed practice test' : w[i % w.length] || 'Review'}</b><small>${mn} min · ${last ? 'timed' : i % 2 ? 'practice problems' : 'concept review'}</small></div>`; }); reveal(out, rows); }
-        }; $('#go', v).click();
+          if (k === 'quiz') { const t = $('#qt', v).value.trim(); if (!t) return toast('Enter a topic first', 'alert'); const lv = $('#ql', v).value, n = +$('#qn', v).value, base = stems[lv](t); reveal(out, Array.from({ length: n }, (_, i) => `<div class="ic-b tone-vi">${i + 1}</div><div class="tx"><b>${esc(base[i % 3])}</b><small>${lv} · ${i % 2 ? 'short answer' : 'worked response'}</small></div>`)); }
+          if (k === 'lesson') { const t = $('#qt', v).value.trim(); if (!t) return toast('Enter a topic first', 'alert'); reveal(out, [['Hook', 5, `Pose a real-world puzzle that needs ${t}.`], ['Direct teaching', 15, `Model ${t} with two examples and think aloud.`], ['Guided practice', 15, `Pairs work through graded problems on ${t}.`], ['Check for understanding', 7, 'Three-question exit ticket with instant feedback.'], ['Close', 3, `Students state one thing they learned about ${t}.`]].map(x => `<div class="ic-b tone-bl">${x[1]}m</div><div class="tx"><b>${x[0]}</b><small>${esc(x[2])}</small></div>`)); }
+          if (k === 'plan') { const w = $('#pw', v).value.split(',').map(x => x.trim()).filter(Boolean); if (!w.length) return toast('Enter at least one weak topic', 'alert'); const d = +$('#pd', v).value, mn = +$('#pm', v).value; const n = Math.min(7, d); reveal(out, Array.from({ length: n }, (_, i) => { const day = Math.max(1, Math.round((i + 1) * d / n)), last = i === n - 1; return `<div class="ic-b tone-tl">D${day}</div><div class="tx"><b>${last ? 'Mixed practice test' : esc(w[i % w.length])}</b><small>${mn} min · ${last ? 'timed' : i % 2 ? 'practice problems' : 'concept review'}</small></div>`; })); }
+        };
       };
+      v.addEventListener('click', e => { if (e.target.closest('[data-copyout]')) { const t = $$('#out .li', v).map(li => li.innerText.replace(/\n+/g, ' — ')).join('\n'); navigator.clipboard.writeText(t).then(() => toast('Copied')).catch(() => toast('Copy failed', 'alert')); } });
       load('quiz'); bindTabs(v, '#at .tab', t => load(t.dataset.t));
     }
   };
 };
 
-/* ===== Teacher dashboard ===== */
-VIEWS.tdash = m => {
-  const cls = [['8:00', 'Algebra II', 'Room 204', 'done'], ['9:00', 'Algebra II', 'Room 204', 'done'], ['10:15', 'Geometry', 'Room 118', 'now'], ['11:30', 'Advisory', 'Room 204', ''], ['13:00', 'Algebra I', 'Room 210', '']];
-  const stu = ['Amelia Hart', 'Ethan Brooks', 'Priya Nair', 'Noah Williams', 'Jamal Carter', 'Olivia Bennett', 'Diego Alvarez', 'Lily Chen'];
-  return {
-    html: page(m, `<div class="split"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Take attendance</h3><small>Geometry · Period 3 · Room 118</small></div><div class="r legend"><span id="sp" class="pill lo"></span><span id="sa" class="pill hi"></span><span id="sl" class="pill md"></span></div></div><div class="list" id="at">${stu.map((s, i) => `<div class="li" data-i="${i}" style="animation:rise .5s var(--ease) backwards;animation-delay:${i * 50}ms"><div class="person" style="flex:1">${avatar(s)}<b>${s}</b></div><div class="tabs">${['P', 'A', 'L'].map((x, j) => `<button class="tab ${j ? '' : 'on'}" data-v="${x}" aria-label="${s}: ${['Present', 'Absent', 'Late'][j]}">${x}</button>`).join('')}</div></div>`).join('')}</div><div style="margin-top:14px;display:flex;gap:8px"><button class="btn sm" id="allp">All present</button><button class="btn pri sm" data-toast="Attendance saved. Parents of absent students notified." data-ic="check">Submit</button></div></section>
-    <div style="display:grid;gap:20px"><section class="card rise" style="--i:2"><div class="card-h"><h3>Today's classes</h3></div><div class="list">${cls.map(c => `<div class="li"><div class="ic-b ${c[3] === 'now' ? 'tone-bl' : 'tone-tl'}" style="width:auto;padding:0 10px;font-weight:800;font-size:.8rem">${c[0]}</div><div class="tx"><b>${c[1]}</b><small>${c[2]}</small></div>${c[3] === 'now' ? '<span class="pill bl"><i></i>Now</span>' : c[3] === 'done' ? `<span class="note">${icon('check', 16)}</span>` : ''}</div>`).join('')}</div></section>
-    <section class="card rise" style="--i:3"><div class="card-h"><h3>To grade</h3></div>${[['Quiz 4 · Algebra II', 22, 28], ['Project draft · Geometry', 9, 26], ['Homework 12 · Algebra I', 30, 30]].map(a => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${a[0]}</b><span class="note">${a[1]}/${a[2]} graded</span></div><div class="bar-s" style="margin-top:6px"><i style="width:${a[1] / a[2] * 100}%"></i></div></div>`).join('')}<div class="chips"><button class="chip" data-route="m8">${icon('clip', 16)}Open gradebook</button><button class="chip" data-route="m5">${icon('sparkles', 16)}AI teaching assistant</button></div></section></div></div>`),
-    init: v => {
-      const sum = () => { const st = $$('#at .li', v).map(r => $('.tab.on', r).dataset.v); $('#sp', v).textContent = st.filter(x => x === 'P').length + ' present'; $('#sa', v).textContent = st.filter(x => x === 'A').length + ' absent'; $('#sl', v).textContent = st.filter(x => x === 'L').length + ' late'; };
-      sum(); $('#at', v).onclick = e => { const b = e.target.closest('.tab'); if (!b) return; $$('.tab', b.parentElement).forEach(x => x.classList.remove('on')); b.classList.add('on'); sum(); };
-      $('#allp', v).onclick = () => { $$('#at .li', v).forEach(r => { $$('.tab', r).forEach((x, i) => x.classList.toggle('on', i === 0)); }); sum(); };
-      const subBtn = $('button.pri.sm', v);
-      if (subBtn) {
-        subBtn.onclick = () => {
-          const recs = $$('#at .li', v).map(r => ({
-            name: $('b', r).textContent,
-            status: $('.tab.on', r).dataset.v
-          }));
-          fetch('/api/attendance', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ classId: 'Geometry-Period3-Room118', records: recs })
-          }).then(r => r.json()).then(() => {
-            toast('Attendance saved to database. Parents of absent students notified.', 'check');
-          }).catch(() => {
-            toast('Attendance saved. Parents of absent students notified.', 'check');
-          });
-        };
-      }
-    }
-  };
-};
+/* ===== Teacher dashboard: real attendance registers ===== */
+VIEWS.tdash = m => ({
+  html: page(m, `<div class="split"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Take attendance</h3><small id="at-sub">Choose a class</small></div><div class="r legend"><span id="sp" class="pill lo"></span><span id="sa" class="pill hi"></span><span id="sl" class="pill md"></span></div></div>
+  <div class="tools" style="margin-bottom:12px"><select class="sel" id="at-grade" aria-label="Grade"></select><select class="sel" id="at-sec" aria-label="Section"></select><input class="inp" type="date" id="at-date" aria-label="Date" style="max-width:170px"><input class="inp" id="at-subj" placeholder="Subject / period (optional)" style="max-width:220px"></div>
+  <div class="list" id="at">${loading()}</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="allp">All present</button><button class="btn pri sm" id="at-save">${icon('check', 16)}Save register</button><span class="note" id="at-state"></span></div></section>
+  <div style="display:grid;gap:20px;align-content:start"><section class="card rise" style="--i:2"><div class="card-h"><div><h3>Today's classes</h3><small>From the timetable</small></div><select class="sel r" id="td-t" aria-label="Teacher"></select></div><div class="list" id="td-c">${loading()}</div></section>
+  <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Due this week</h3><small>Assignments for the selected teacher</small></div></div><div class="list" id="td-a">${loading()}</div><div class="chips" style="margin-top:10px"><button class="chip" data-route="m8">${icon('clip', 16)}Open gradebook</button><button class="chip" data-route="m4">${icon('book', 16)}Assignments</button></div></section></div></div>`),
+  init: async v => {
+    let students = [], reg = null, tt = [], asg = [], teachers = [];
+    try { [students, tt, asg, teachers] = await Promise.all([API.list('students', { campus: st.campus }), API.list('timetable'), API.list('assignments'), lookup('teachers')]); }
+    catch (e) { $('#at', v).innerHTML = empty('alert', 'Could not load', esc(e.message)); return; }
+    students = students.filter(s => (s.status || 'Active') === 'Active');
+    $('#at-date', v).value = localISO();
+    const grades = [...new Set(students.map(s => String(s.grade)))].sort((a, b) => gradeNum(a) - gradeNum(b));
+    $('#at-grade', v).innerHTML = grades.length ? grades.map(g => `<option ${g === store.get('at-g') ? 'selected' : ''}>${esc(g)}</option>`).join('') : '<option value="">No students</option>';
+    const secs = () => { const g = $('#at-grade', v).value; const s = [...new Set(students.filter(x => String(x.grade) === g).map(x => x.section || ''))].sort(); $('#at-sec', v).innerHTML = s.map(x => `<option value="${esc(x)}">${x ? 'Section ' + esc(x) : 'All sections'}</option>`).join(''); };
+    const label = () => `Grade ${$('#at-grade', v).value}${$('#at-sec', v).value ? '-' + $('#at-sec', v).value : ''}${st.campus ? ' · ' + st.campus : ''}${$('#at-subj', v).value.trim() ? ' · ' + $('#at-subj', v).value.trim() : ''}`;
+    const sum = () => { const s = $$('#at .li[data-id]', v).map(r => $('.tab.on', r).dataset.v); $('#sp', v).textContent = s.filter(x => x === 'P').length + ' present'; $('#sa', v).textContent = s.filter(x => x === 'A').length + ' absent'; $('#sl', v).textContent = s.filter(x => x === 'L').length + ' late'; };
+    const draw = async () => {
+      const g = $('#at-grade', v).value, sec = $('#at-sec', v).value, list = students.filter(s => String(s.grade) === g && (!sec || (s.section || '') === sec)).sort((a, b) => a.name.localeCompare(b.name));
+      if (!list.length) { $('#at', v).innerHTML = empty('users', 'No students', 'Add students to the SIS to take attendance.', '<button class="btn sm" data-route="m2">Open SIS</button>'); $('#at-sub', v).textContent = ''; sum(); return; }
+      const date = $('#at-date', v).value, lab = label();
+      const existing = await API.list('attendance', { 'f.date': date, 'f.classLabel': lab }).catch(() => []);
+      reg = existing[0] || null;
+      $('#at-sub', v).textContent = `${lab} · ${fmtDate(date)}`;
+      $('#at-state', v).textContent = reg ? `Register already saved ${ago(reg.updatedAt)}; saving updates it.` : 'Not saved yet.';
+      $('#at', v).innerHTML = list.map((s, i) => { const prev = reg && (reg.records || []).find(r => r.studentId === s.id), val = prev ? prev.status : 'P'; return `<div class="li" data-id="${s.id}" style="animation:rise .5s var(--ease) backwards;animation-delay:${Math.min(i, 20) * 30}ms"><div class="person" style="flex:1">${avatar(s.name)}<b>${esc(s.name)}</b></div><div class="tabs">${['P', 'A', 'L'].map((x, j) => `<button class="tab ${x === val ? 'on' : ''}" data-v="${x}" aria-label="${esc(s.name)}: ${['Present', 'Absent', 'Late'][j]}">${x}</button>`).join('')}</div></div>`; }).join('');
+      sum();
+    };
+    $('#at-grade', v).onchange = () => { store.set('at-g', $('#at-grade', v).value); secs(); draw(); };
+    ['#at-sec', '#at-date'].forEach(s => $(s, v).onchange = draw);
+    $('#at-subj', v).onchange = draw;
+    $('#at', v).onclick = e => { const b = e.target.closest('.tab'); if (!b) return; $$('.tab', b.parentElement).forEach(x => x.classList.remove('on')); b.classList.add('on'); sum(); };
+    $('#allp', v).onclick = () => { $$('#at .li[data-id]', v).forEach(r => $$('.tab', r).forEach((x, i) => x.classList.toggle('on', i === 0))); sum(); };
+    $('#at-save', v).onclick = async e => {
+      const rows = $$('#at .li[data-id]', v); if (!rows.length) return;
+      const records = rows.map(r => ({ studentId: r.dataset.id, name: $('b', r).textContent, status: $('.tab.on', r).dataset.v }));
+      const doc = { date: $('#at-date', v).value, classLabel: label(), grade: $('#at-grade', v).value, section: $('#at-sec', v).value, campus: st.campus || (students.find(s => s.id === records[0].studentId) || {}).campus || '', subject: $('#at-subj', v).value.trim(), records };
+      e.currentTarget.disabled = true;
+      try { reg ? await API.update('attendance', reg.id, doc) : await API.create('attendance', doc); const ab = records.filter(r => r.status === 'A').length; toast(`Register saved: ${records.length - ab} present, ${ab} absent`, 'check'); await draw(); }
+      catch (err) { fail(err); }
+      e.currentTarget.disabled = false;
+    };
+    secs(); draw();
+    const dow = (new Date().getDay() + 6) % 7, per = (st.settings.timetable || {}).periods || [];
+    const tsel = $('#td-t', v), names = [...new Set([...teachers, ...tt.map(x => x.teacher).filter(Boolean)])].sort();
+    tsel.innerHTML = names.length ? names.map(n => `<option ${n === store.get('td-t') ? 'selected' : ''}>${esc(n)}</option>`).join('') : '<option value="">No teachers</option>';
+    const side = () => {
+      const t = tsel.value; store.set('td-t', t);
+      const today = tt.filter(x => x.teacher === t && Number(x.day) === dow).sort((a, b) => a.period - b.period);
+      $('#td-c', v).innerHTML = today.length ? today.map(c => `<div class="li"><div class="ic-b tone-bl" style="width:auto;padding:0 10px;font-weight:800;font-size:.8rem">${esc(per[c.period] || 'P' + (Number(c.period) + 1))}</div><div class="tx"><b>${esc(c.subject)}</b><small>${esc(c.className)}${c.room ? ' · ' + esc(c.room) : ''}</small></div></div>`).join('') : empty('cal', t ? 'No classes today' : 'No teachers yet', t ? 'Nothing is scheduled for this teacher today.' : 'Add teachers and build the timetable.');
+      const due = asg.filter(a => (!t || a.teacher === t) && inDays(a.dueDate, 7)).sort((a, b) => a.dueDate < b.dueDate ? -1 : 1);
+      $('#td-a', v).innerHTML = due.length ? due.map(a => `<div class="li"><div class="ic-b tone-am">${icon('file', 18)}</div><div class="tx"><b>${esc(a.title)}</b><small>Grade ${esc(a.grade)} · due ${fmtDate(a.dueDate)} · ${(a.completedBy || []).length} completed</small></div></div>`).join('') : empty('file', 'Nothing due this week', 'Assignments are managed in Academic Management.');
+    };
+    tsel.onchange = side; side();
+  }
+});
 
-/* ===== Personalized learning ===== */
-VIEWS.pers = m => {
-  const S = { 'Amelia Hart': [['Fractions', 48], ['Linear equations', 62], ['Geometry proofs', 35], ['Reading comprehension', 88], ['Essay structure', 74], ['Data analysis', 57]], 'Ethan Brooks': [['Fractions', 91], ['Linear equations', 88], ['Geometry proofs', 79], ['Reading comprehension', 69], ['Essay structure', 60], ['Data analysis', 85]], 'Priya Nair': [['Fractions', 97], ['Linear equations', 94], ['Geometry proofs', 90], ['Reading comprehension', 96], ['Essay structure', 92], ['Data analysis', 89]] };
-  const draw = n => { const sk = S[n], low = [...sk].sort((a, b) => a[1] - b[1]).slice(0, 2), avg = sk.reduce((a, x) => a + x[1], 0) / sk.length, lvl = avg > 85 ? 5 : avg > 70 ? 4 : avg > 55 ? 3 : 2; return `<div class="split"><div><h3 style="margin-bottom:12px">Skill mastery</h3>${sk.map((x, i) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${x[0]}</b><span class="num" style="font-weight:700;color:${x[1] < 60 ? 'var(--rose)' : 'var(--green)'}">${x[1]}%</span></div><div class="bar-s" style="margin-top:6px"><i style="width:${x[1]}%;animation-delay:${i * 90}ms;${x[1] < 60 ? 'background:var(--c-rose)' : ''}"></i></div></div>`).join('')}</div><div style="display:grid;gap:14px;align-content:start"><div class="card" style="background:var(--brand-soft);border-color:transparent"><div class="note">Adaptive difficulty</div><div style="display:flex;gap:6px;margin-top:8px">${[1, 2, 3, 4, 5].map(i => `<span style="flex:1;height:10px;border-radius:6px;background:${i <= lvl ? 'var(--c-brand)' : 'var(--line)'};transition:background .4s ${i * 90}ms"></span>`).join('')}</div><b style="font:700 1.4rem var(--font-d)">Level ${lvl}</b></div><div><h3 style="margin-bottom:8px">Recommended next</h3><div class="list">${low.map(x => `<div class="li"><div class="ic-b tone-am">${icon('target', 18)}</div><div class="tx"><b>${x[0]}: guided practice set</b><small>12 min · adaptive quiz follows</small></div></div>`).join('')}<div class="li"><div class="ic-b tone-gr">${icon('trophy', 18)}</div><div class="tx"><b>${sk.sort((a, b) => b[1] - a[1])[0][0]}: challenge problems</b><small>Stretch task</small></div></div></div></div></div></div>`; };
-  return {
-    html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Individual learning profile</h3><small>Strengths, gaps and the next best step</small></div><div class="tabs r" id="pt">${Object.keys(S).map((n, i) => `<button class="tab ${i ? '' : 'on'}" data-n="${n}">${n}</button>`).join('')}</div></div><div id="pb">${draw('Amelia Hart')}</div></section>`),
-    init: v => bindTabs(v, '#pt .tab', t => { $('#pb', v).innerHTML = draw(t.dataset.n); })
-  };
-};
+/* ===== Personalized learning: mastery from the gradebook ===== */
+VIEWS.pers = m => ({
+  html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Individual learning profile</h3><small>Subject mastery from gradebook totals, with the next best step</small></div><div class="r" id="pp"></div></div><div id="pb">${loading()}</div></section>`),
+  init: v => studentPicker(v, '#pp', s => {
+    if (!s) { $('#pb', v).innerHTML = empty('users', 'No students yet', 'Add students first.'); return; }
+    const sk = (s.subjects || []).map(x => [x.subject, x.total]);
+    if (!sk.length) { $('#pb', v).innerHTML = empty('target', 'No grades recorded for ' + esc(s.name), 'Add the student to a gradebook and enter scores to build the profile.', '<button class="btn sm" data-route="m8">Open gradebook</button>'); return; }
+    const low = [...sk].sort((a, b) => a[1] - b[1]).filter(x => x[1] < 80).slice(0, 2), avg = sk.reduce((a, x) => a + x[1], 0) / sk.length, lvl = avg > 85 ? 5 : avg > 70 ? 4 : avg > 55 ? 3 : avg > 40 ? 2 : 1, best = [...sk].sort((a, b) => b[1] - a[1])[0];
+    $('#pb', v).innerHTML = `<div class="split"><div><h3 style="margin-bottom:12px">Subject mastery</h3>${sk.map((x, i) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${esc(x[0])}</b><span class="num" style="font-weight:700;color:${x[1] < 60 ? 'var(--rose)' : x[1] < 75 ? 'var(--amber)' : 'var(--green)'}">${x[1]}%</span></div><div class="bar-s" style="margin-top:6px"><i style="width:${x[1]}%;animation-delay:${i * 90}ms;${x[1] < 60 ? 'background:var(--c-rose)' : ''}"></i></div></div>`).join('')}</div><div style="display:grid;gap:14px;align-content:start"><div class="card" style="background:var(--brand-soft);border-color:transparent"><div class="note">Suggested difficulty level</div><div style="display:flex;gap:6px;margin-top:8px">${[1, 2, 3, 4, 5].map(i => `<span style="flex:1;height:10px;border-radius:6px;background:${i <= lvl ? 'var(--c-brand)' : 'var(--line)'}"></span>`).join('')}</div><b style="font:700 1.4rem var(--font-d)">Level ${lvl}</b><div class="note">Average mastery ${avg.toFixed(1)}%</div></div><div><h3 style="margin-bottom:8px">Recommended next</h3><div class="list">${low.map(x => `<div class="li"><div class="ic-b tone-am">${icon('target', 18)}</div><div class="tx"><b>${esc(x[0])}: guided practice</b><small>Currently ${x[1]}% · focus on missed assessment areas</small></div></div>`).join('')}<div class="li"><div class="ic-b tone-gr">${icon('trophy', 18)}</div><div class="tx"><b>${esc(best[0])}: stretch work</b><small>Strongest subject at ${best[1]}%</small></div></div></div></div></div></div>`;
+  })
+});
 
-/* ===== Parent portal ===== */
+/* ===== Parent portal preview ===== */
 VIEWS.parent = m => ({
-  html: page(m, `<div class="grid g3"><div class="card rise hov" style="--i:1;display:flex;gap:16px;align-items:center">${ring(82, { size: 84, thick: 10, color: C.a, suf: '%' })}<div><h3>Attendance</h3><span class="note">7 absences this term</span></div></div><div class="card rise hov kpi" style="--i:2"><div class="t"><span class="ico tone-bl">${icon('cap', 18)}</span>Current GPA</div><div class="v">${num(2.1, { dec: 2 })}</div><span class="delta dn">${icon('down', 12)}0.60 in 60 days</span></div><div class="card rise hov" style="--i:3"><div class="note">Fees due Dec 5</div><div style="font:700 2rem var(--font-d)">$1,240</div><button class="btn pri sm" style="margin-top:8px" data-toast="Payment received. Receipt emailed." data-ic="wallet">Pay now</button></div></div>
-  <div class="split"><section class="card rise" style="--i:4;background:linear-gradient(160deg,var(--violet-soft),var(--surface))"><div class="card-h"><span class="ic-b tone-vi" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center">${icon('sparkles', 20)}</span><div><h3>AI summary for Amelia</h3><small>Updated today</small></div></div><p id="ps" style="font-size:1.05rem;line-height:1.75;min-height:110px"></p></section>
-  <section class="card rise" style="--i:5"><div class="card-h"><h3>Due this week</h3></div><div class="list">${[['Math worksheet 12', 'Tomorrow', 'ro'], ['History essay draft', 'Thursday', 'am'], ['Science lab report', 'Friday', 'bl']].map(h => `<div class="li"><div class="ic-b tone-${h[2]}">${icon('file', 18)}</div><div class="tx"><b>${h[0]}</b><small>${h[1]}</small></div></div>`).join('')}<div class="li"><div class="ic-b tone-gr">${icon('bus', 18)}</div><div class="tx"><b>Bus 12 arrives in 6 min</b><small>Pickup at Stop 4</small></div></div></div></section></div>`),
-  init: v => { const t = "Amelia is contributing well in English and her reading scores are strong. Mathematics slipped this month and she has missed 7 school days. A weekly tutoring session would help. Her teachers are happy to meet with you.".split(' '); let k = 0; const el = $('#ps', v); every(() => { if (k < t.length) el.textContent = t.slice(0, ++k).join(' '); }, 70); }
+  html: page(m, `<section class="card rise" style="--i:0"><div class="card-h"><div><h3>Parent view</h3><small>Preview exactly what the family of the selected student would see</small></div><div class="r" id="pa-p"></div></div></section><div id="pa-b">${loading()}</div>`),
+  init: async v => {
+    let inv = [], asg = [], buses = [];
+    try { [inv, asg, buses] = await Promise.all([API.list('invoices'), API.list('assignments'), API.list('buses')]); } catch (e) { }
+    studentPicker(v, '#pa-p', s => {
+      if (!s) { $('#pa-b', v).innerHTML = `<section class="card">${empty('users', 'No students yet', 'Add a student to preview the parent portal.')}</section>`; return; }
+      const due = inv.filter(i => i.student === s.name && ['Pending', 'Overdue'].includes(invStatus(i))), dueAmt = due.reduce((a, i) => a + Number(i.amount || 0), 0);
+      const hw = asg.filter(a => String(a.grade) === String(s.grade) && (!a.section || !s.section || a.section === s.section) && inDays(a.dueDate, 7));
+      const bus = buses.find(b => b.busNo === s.transport);
+      $('#pa-b', v).innerHTML = `<div class="grid g3"><div class="card rise hov" style="--i:1;display:flex;gap:16px;align-items:center">${s.att == null ? `<div class="ring" style="width:84px;height:84px;border-radius:50%;border:10px solid var(--line);display:grid;place-items:center"><b class="muted">—</b></div>` : ring(s.att, { size: 84, thick: 10, color: s.att < 90 ? C.a : C.g, suf: '%' })}<div><h3>Attendance</h3><span class="note">${s.att == null ? 'Not recorded yet' : `${s.absences} absence(s), ${s.lates} late`}</span></div></div>
+      <div class="card rise hov kpi" style="--i:2"><div class="t"><span class="ico tone-bl">${icon('cap', 18)}</span>Current GPA</div><div class="v">${s.gpa == null ? '<span class="muted">—</span>' : num(s.gpa, { dec: 2 })}</div><span class="note">${s.gpaSource === 'gradebook' ? `From ${s.subjects.length} subject(s)` : s.gpaSource === 'manual' ? 'Prior GPA on record' : 'No grades yet'}</span></div>
+      <div class="card rise hov" style="--i:3"><div class="note">${due.length ? `${due.length} invoice(s) due` : 'Fees'}</div><div style="font:700 2rem var(--font-d)">${due.length ? money(dueAmt) : 'All paid'}</div>${due.length ? `<div class="note">Next due ${fmtDate(due.map(i => i.dueDate).filter(Boolean).sort()[0])}</div>` : ''}</div></div>
+      <div class="split" style="margin-top:20px"><section class="card rise" style="--i:4;background:linear-gradient(160deg,var(--violet-soft),var(--surface))"><div class="card-h"><span class="ic-b tone-vi" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center">${icon('sparkles', 20)}</span><div><h3>Summary for ${esc(s.name.split(' ')[0])}</h3><small>Generated from current records</small></div></div><p style="font-size:1.05rem;line-height:1.75">${esc(parentSummary(s))}</p></section>
+      <section class="card rise" style="--i:5"><div class="card-h"><h3>Due this week</h3></div><div class="list">${hw.length ? hw.map(h => `<div class="li"><div class="ic-b tone-am">${icon('file', 18)}</div><div class="tx"><b>${esc(h.title)}</b><small>${esc(h.subject || '')} · ${fmtDate(h.dueDate)}</small></div></div>`).join('') : '<p class="note">No homework due in the next 7 days.</p>'}${bus ? `<div class="li"><div class="ic-b tone-gr">${icon('bus', 18)}</div><div class="tx"><b>Bus ${esc(bus.busNo)} · ${esc(bus.status || '')}</b><small>${esc(bus.route || '')}${bus.driverPhone ? ' · driver ' + esc(bus.driverPhone) : ''}</small></div></div>` : ''}</div></section></div>`;
+      wireCharts(v); countUp(v);
+    });
+  }
 });
 
 /* ===== Student portal ===== */
-VIEWS.stud = m => {
-  const hw = [['Math worksheet 12', 0], ['Read chapter 4', 1], ['Science lab report', 0], ['Spanish vocab quiz prep', 0]];
-  const goals = [['GPA 3.0', 70, C.b], ['Read 12 books', 50, C.t], ['Attendance 95%', 86, C.a]];
-  return {
-    html: page(m, `<div class="split rev"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Homework</h3><small>Tick items as you finish them</small></div><div id="hr"></div></div><div class="list" id="hl">${hw.map((h, i) => `<button class="li" data-i="${i}" style="width:100%;text-align:start"><span class="fx" style="padding:0;border:0;background:none"><span class="ck" style="${h[1] ? '' : 'background:var(--line);color:transparent'}">${icon('check', 14)}</span></span><div class="tx"><b style="${h[1] ? 'text-decoration:line-through;opacity:.6' : ''}">${h[0]}</b></div></button>`).join('')}</div></section>
-    <section class="card rise" style="--i:2"><div class="card-h"><h3>Academic goals</h3></div><div class="grid" style="grid-template-columns:repeat(3,1fr);text-align:center">${goals.map(g => `<div style="display:grid;justify-items:center;gap:8px">${ring(g[1], { size: 84, thick: 9, color: g[2], suf: '%' })}<b style="font-size:.8rem">${g[0]}</b></div>`).join('')}</div><div class="chips" style="margin-top:16px"><button class="chip" data-route="m32">${icon('sparkles', 16)}Ask AI study assistant</button><button class="chip" data-route="m24">${icon('cap', 16)}College planning</button></div></section></div>`),
-    init: v => { const dn = hw.map(h => h[1]); const draw = () => { $('#hr', v).innerHTML = ring(dn.filter(Boolean).length / dn.length * 100, { size: 52, thick: 6, color: C.g }); $$('#hl .li', v).forEach((li, i) => { $('.ck', li).style.cssText = dn[i] ? '' : 'background:var(--line);color:transparent'; $('b', li).style.cssText = dn[i] ? 'text-decoration:line-through;opacity:.6' : ''; }); }; draw(); $('#hl', v).onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; dn[+b.dataset.i] = dn[+b.dataset.i] ? 0 : 1; draw(); if (dn.every(Boolean)) toast('All homework done. Great work!', 'trophy'); }; }
-  };
-};
-
-/* ===== Health ===== */
-VIEWS.health = m => {
-  let log = [['Olivia Bennett', 'Headache', '10:12 AM', 'Rested 15 min'], ['Marcus Johnson', 'Sports injury (ankle)', '09:40 AM', 'Ice, parent called'], ['Lily Chen', 'Inhaler dose', '08:55 AM', 'Logged']];
-  const row = (r, i) => `<tr style="--i:${i}"><td><div class="person">${avatar(r[0])}<b>${r[0]}</b></div></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`;
-  return {
-    html: page(m, `<div class="split rev"><div style="display:grid;gap:20px"><section class="card rise" style="--i:1;display:flex;gap:16px;align-items:center">${ring(97, { size: 96, thick: 11, color: C.g, suf: '%' })}<div><h3>Immunization compliance</h3><span class="note">Medical documents are encrypted and access-logged.</span></div></section><section class="card rise" style="--i:2"><div class="card-h"><h3>Medical alerts</h3></div><div class="chips">${['Peanut allergy · 27', 'Asthma · 64', 'Diabetes · 9', 'EpiPen on file · 18'].map(a => `<span class="pill hi">${a}</span>`).join('')}</div></section></div>
-    <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Nurse office log</h3><small>Today · live database</small></div><button class="btn pri sm r" id="nv">${icon('plus', 16)}Log visit</button></div><div class="tw"><table><thead><tr><th>Student</th><th>Reason</th><th>Time</th><th>Outcome</th></tr></thead><tbody id="nb">${log.map(row).join('')}</tbody></table></div></section></div>`),
-    init: v => {
-      fetch('/api/health').then(r => r.json()).then(res => {
-        if (res.success && res.data && res.data.length > 0) {
-          log = res.data.map(d => [d.student, d.reason, d.time, d.outcome]);
-          $('#nb', v).innerHTML = log.map(row).join('');
-        }
-      }).catch(() => {});
-      const extra = [['Noah Williams', 'Stomach ache', 'Rested 20 min'], ['Sofia Ramirez', 'Allergy check', 'Antihistamine given'], ['Jamal Carter', 'Scraped knee', 'Bandage applied']];
-      let i = 0;
-      $('#nv', v).onclick = () => {
-        const e = extra[i++ % 3], t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        fetch('/api/health', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ student: e[0], reason: e[1], outcome: e[2], time: t })
-        }).then(r => r.json()).then(() => {
-          $('#nb', v).insertAdjacentHTML('afterbegin', row([e[0], e[1], t, e[2]], 0));
-          toast('Visit logged in medical record for ' + e[0], 'pulse');
-        }).catch(() => {
-          $('#nb', v).insertAdjacentHTML('afterbegin', row([e[0], e[1], t, e[2]], 0));
-          toast('Visit logged for ' + e[0], 'pulse');
-        });
+VIEWS.stud = m => ({
+  html: page(m, `<section class="card rise" style="--i:0"><div class="card-h"><div><h3>Student view</h3><small>Homework, goals and progress for the selected student</small></div><div class="r" id="sp-p"></div></div></section><div id="sp-b">${loading()}</div>`),
+  init: async v => {
+    let asg = [];
+    try { asg = await API.list('assignments'); } catch (e) { }
+    studentPicker(v, '#sp-p', s => {
+      if (!s) { $('#sp-b', v).innerHTML = `<section class="card">${empty('users', 'No students yet', 'Add a student first.')}</section>`; return; }
+      const hw = asg.filter(a => String(a.grade) === String(s.grade) && (!a.section || !s.section || a.section === s.section) && (!a.campus || !s.campus || a.campus === s.campus)).sort((a, b) => (a.dueDate || '') < (b.dueDate || '') ? -1 : 1);
+      const done = a => (a.completedBy || []).includes(s.id);
+      const goals = [['GPA 3.0', s.gpa == null ? null : Math.min(100, s.gpa / 3 * 100), C.b], ['Attendance 95%', s.att == null ? null : Math.min(100, s.att / 95 * 100), C.a], ['Homework done', hw.length ? hw.filter(done).length / hw.length * 100 : null, C.t]];
+      $('#sp-b', v).innerHTML = `<div class="split rev"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Homework</h3><small>Tick items as they are completed (saved)</small></div></div><div class="list" id="hl">${hw.length ? hw.map(h => `<button class="li" data-h="${h.id}" style="width:100%;text-align:start"><span class="fx" style="padding:0;border:0;background:none"><span class="ck" style="${done(h) ? '' : 'background:var(--line);color:transparent'}">${icon('check', 14)}</span></span><div class="tx"><b style="${done(h) ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(h.title)}</b><small>${esc(h.subject || h.type || '')} · due ${fmtDate(h.dueDate)}${h.dueDate && h.dueDate < localISO() && !done(h) ? ' · <span style="color:var(--rose)">late</span>' : ''}</small></div></button>`).join('') : empty('file', 'No homework assigned', `Assignments for grade ${esc(s.grade)} appear here.`)}</div></section>
+      <section class="card rise" style="--i:2"><div class="card-h"><h3>Goals</h3></div><div class="grid" style="grid-template-columns:repeat(3,1fr);text-align:center">${goals.map(g => `<div style="display:grid;justify-items:center;gap:8px">${g[1] == null ? `<div style="width:84px;height:84px;border-radius:50%;border:9px solid var(--line);display:grid;place-items:center"><b class="muted">—</b></div>` : ring(Math.round(g[1]), { size: 84, thick: 9, color: g[2], suf: '%' })}<b style="font-size:.8rem">${g[0]}</b></div>`).join('')}</div><div class="chips" style="margin-top:16px"><button class="chip" data-route="m16">${icon('target', 16)}Learning profile</button><button class="chip" data-route="m24">${icon('cap', 16)}College planning</button></div></section></div>`;
+      $('#hl', v).onclick = async e => {
+        const b = e.target.closest('[data-h]'); if (!b) return;
+        const a = asg.find(x => x.id === b.dataset.h), list = new Set(a.completedBy || []);
+        list.has(s.id) ? list.delete(s.id) : list.add(s.id);
+        try { await API.update('assignments', a.id, { completedBy: [...list], _log: `${s.name} ${list.has(s.id) ? 'completed' : 'reopened'} "${a.title}"` }); a.completedBy = [...list]; $('#sp-p select', v).dispatchEvent(new Event('change')); } catch (err) { fail(err); }
       };
-    }
-  };
-};
-
-/* ===== Safety ===== */
-VIEWS.safe = m => {
-  const auth = ['Daniel Hart', 'Linda Hart', 'Grandma Ruth Hart'];
-  return {
-    html: page(m, `<div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Visitor check-in</h3><small>Digital registration and badge</small></div></div><form id="vf" style="display:grid;gap:12px"><label class="field">Visitor name<input class="inp" id="vn" value="Jordan Ellis" required></label><label class="field">Purpose<select class="inp" id="vp"><option>Parent meeting</option><option>Delivery</option><option>Contractor</option></select></label><button class="btn pri" type="submit">${icon('badge', 18)}Check in and print badge</button></form><div id="vb" style="margin-top:16px"></div></section>
-    <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Student pickup authorization</h3><small>Amelia Hart · authorized: ${auth.join(', ')}</small></div></div><form id="pf" style="display:flex;gap:10px"><label class="sr" for="pn">Pickup person</label><input class="inp" id="pn" placeholder="Name of person at the gate"><button class="btn pri" type="submit">${icon('scan', 18)}Verify</button></form><div id="pr" style="margin-top:16px"></div><div class="list" style="margin-top:16px">${[['Lockdown workflow', 'Ready · last drill 12 Oct', 'tl'], ['Evacuation routes', '4 campuses mapped', 'bl'], ['Access-control integration', 'Connected', 'gr']].map(x => `<div class="li"><div class="ic-b tone-${x[2]}">${icon('shield', 18)}</div><div class="tx"><b>${x[0]}</b><small>${x[1]}</small></div></div>`).join('')}</div></section></div>`),
-    init: v => {
-      $('#vf', v).onsubmit = e => { e.preventDefault(); const n = $('#vn', v).value, p = $('#vp', v).value; $('#vb', v).innerHTML = `<div class="idc" style="max-width:340px;animation:pop .6s var(--ease)"><div style="display:flex;justify-content:space-between;align-items:flex-start;height:100%"><div style="display:grid;align-content:space-between;height:100%"><div style="font:800 .7rem var(--font-b);letter-spacing:.14em">VISITOR · EXPIRES 3:00 PM</div><div><b style="font:700 1.5rem var(--font-d)">${n}</b><div style="opacity:.9">${p}</div></div></div>${qrSVG(n + p, 76)}</div></div>`; toast('Visitor badge printed for ' + n, 'badge'); };
-      $('#pf', v).onsubmit = e => { e.preventDefault(); const n = $('#pn', v).value.trim(); if (!n) return; const ok = auth.some(a => a.toLowerCase() === n.toLowerCase()); $('#pr', v).innerHTML = `<div class="card" style="animation:pop .5s var(--ease);background:var(--${ok ? 'green' : 'rose'}-soft);border-color:transparent;display:flex;gap:12px;align-items:center"><span style="color:var(--${ok ? 'green' : 'rose'})">${icon(ok ? 'check' : 'alert', 26)}</span><div><b>${ok ? 'Authorized: release student' : 'Not on the authorized list'}</b><div class="note">${ok ? 'Photo ID matched' : 'Call a guardian before release'}</div></div></div>`; };
-    }
-  };
-};
-
-/* ===== Library ===== */
-VIEWS.lib = m => {
-  let B = [['To Kill a Mockingbird', 'Harper Lee', '9780061120084', 1], ['The Giver', 'Lois Lowry', '9780544336261', 0], ['A Brief History of Time', 'Stephen Hawking', '9780553380163', 1], ['Hatchet', 'Gary Paulsen', '9781481409858', 1], ['Charlotte\'s Web', 'E. B. White', '9780064400558', 0], ['Hidden Figures', 'Margot Lee Shetterly', '9780062363602', 1], ['The Hobbit', 'J. R. R. Tolkien', '9780547928227', 1], ['Wonder', 'R. J. Palacio', '9780375869020', 0]].slice(0, 8);
-  const list = q => B.filter(b => (b[0] + b[1] + b[2]).toLowerCase().includes(q)).map((b, i) => `<tr style="--i:${i}"><td><b>${b[0]}</b><br><small class="note">${b[1]}</small></td><td class="num hide-m">${b[2]}</td><td><span class="pill ${b[3] ? 'lo' : 'md'}"><i></i>${b[3] ? 'Available' : 'Issued'}</span></td><td><button class="btn sm" data-i="${B.indexOf(b)}">${b[3] ? 'Issue' : 'Return'}</button></td></tr>`).join('') || '<tr><td colspan="4" style="padding:24px;text-align:center;color:var(--ink-3)">No titles found.</td></tr>';
-  return {
-    html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Catalog</h3><small>Barcode, QR, RFID or search · live database</small></div><div class="r" style="display:flex;gap:8px"><label class="sr" for="lq">Search catalog</label><input class="inp" id="lq" placeholder="Title, author or ISBN" style="width:240px"><button class="btn sm" data-toast="Barcode scanner connected · Ready to scan" data-ic="scan">${icon('scan', 16)}Scan</button></div></div><div class="tw"><table><thead><tr><th>Title</th><th class="hide-m">ISBN</th><th>Status</th><th></th></tr></thead><tbody id="lb">${list('')}</tbody></table></div></section>`),
-    init: v => {
-      fetch('/api/library').then(r => r.json()).then(res => {
-        if (res.success && res.data && res.data.length > 0) {
-          B = res.data.map(b => [b.title, b.author, b.isbn, b.available ? 1 : 0]);
-          rd();
-        }
-      }).catch(() => {});
-      const rd = () => { $('#lb', v).innerHTML = list($('#lq', v).value.toLowerCase()); };
-      $('#lq', v).oninput = rd;
-      $('#lb', v).onclick = e => {
-        const b = e.target.closest('[data-i]');
-        if (!b) return;
-        const k = B[+b.dataset.i];
-        fetch('/api/library', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isbn: k[2], action: k[3] ? 'issue' : 'return' })
-        }).then(r => r.json()).then(res => {
-          k[3] = k[3] ? 0 : 1;
-          rd();
-          toast(res.message || `${k[0]} ${k[3] ? 'returned' : 'issued'}`, 'lib');
-        }).catch(() => {
-          k[3] = k[3] ? 0 : 1;
-          rd();
-          toast(`${k[0]} ${k[3] ? 'returned' : 'issued'}`, 'lib');
-        });
-      };
-    }
-  };
-};
-
-/* ===== Security ===== */
-VIEWS.sec = m => {
-  const T = [['Two-factor authentication', 'Required for all staff', 1], ['Single Sign-On', 'Google Workspace and Microsoft 365', 1], ['IP and device monitoring', 'Alert on unusual sign-ins', 1], ['Encrypt documents at rest', 'AES-256', 1], ['FERPA privacy controls', 'Directory info opt-out enforced', 1], ['COPPA consent for under 13', 'Parent consent captured', 1]];
-  const roles = [['Superintendent', 1, 1, 1, 1], ['Principal', 1, 1, 1, 0], ['Teacher', 1, 1, 0, 0], ['Nurse', 0, 1, 0, 0], ['Parent', 0, 0, 0, 0]];
-  const login = [['Dr. Rebecca Lang', 'Chrome · Seattle', 'Now', 'lo'], ['M. Patel', 'iPad · Lakeview', '12 min ago', 'lo'], ['Unknown device', 'Firefox · Lagos', '2 h ago', 'hi'], ['T. Okafor', 'Edge · Maple Grove', '3 h ago', 'lo']];
-  return {
-    html: page(m, `<div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><h3>Security controls</h3></div><div class="list">${T.map(t => `<div class="li"><div class="tx"><b>${t[0]}</b><small>${t[1]}</small></div><button class="tg" aria-pressed="${t[2] ? 'true' : 'false'}" aria-label="${t[0]}"></button></div>`).join('')}</div></section>
-    <section class="card rise" style="--i:2"><div class="card-h"><h3>Login history</h3></div><div class="list">${login.map(l => `<div class="li"><div class="ic-b tone-${l[3] === 'hi' ? 'ro' : 'tl'}">${icon(l[3] === 'hi' ? 'alert' : 'key', 18)}</div><div class="tx"><b>${l[0]}</b><small>${l[1]} · ${l[2]}</small></div>${l[3] === 'hi' ? '<button class="btn sm dng" data-toast="Session revoked and password reset sent" data-ic="lock">Revoke</button>' : ''}</div>`).join('')}</div></section></div>
-    <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Role-based access</h3><small>Granular permissions by role</small></div></div><div class="tw"><table><thead><tr><th>Role</th><th>Student records</th><th>Grades</th><th>Finance</th><th>HR</th></tr></thead><tbody>${roles.map((r, i) => `<tr style="--i:${i}"><td><b>${r[0]}</b></td>${r.slice(1).map(x => `<td><span class="pill ${x ? 'lo' : 'bl'}" style="${x ? '' : 'opacity:.55'}">${x ? 'Allowed' : 'No access'}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`)
-  };
-};
-
-/* ===== Integrations ===== */
-VIEWS.int = m => {
-  const I = [['Stripe', 'Payment gateway', 1], ['SendGrid', 'Email service', 1], ['Twilio', 'SMS provider', 1], ['Google Workspace', 'Directory and Drive', 1], ['Microsoft 365', 'Directory and Office', 0], ['Google Calendar', 'Calendar', 1], ['Outlook Calendar', 'Calendar', 0], ['Zoom', 'Online classes', 1], ['Microsoft Teams', 'Online classes', 0], ['Canvas LMS', 'Learning management', 1], ['QuickBooks', 'Accounting', 0], ['Biometric readers', 'Attendance devices', 1], ['RFID gates', 'Library and entry', 0], ['Access control', 'Doors and badges', 1], ['GPS fleet', 'Bus tracking', 1], ['Legacy SIS', 'Import and sync', 0]];
-  return {
-    html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Connectors</h3><small>Toggle to connect or disconnect</small></div></div><div class="grid g3">${I.map((x, i) => `<div class="card hov" style="padding:14px;display:flex;align-items:center;gap:12px;animation:rise .5s var(--ease) backwards;animation-delay:${i * 40}ms"><span class="ic-b tone-bl" style="width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font:800 1rem var(--font-d)">${x[0][0]}</span><div style="flex:1;min-width:0"><b>${x[0]}</b><div class="note">${x[1]}</div></div><button class="tg" aria-pressed="${x[2] ? 'true' : 'false'}" aria-label="${x[0]}"></button></div>`).join('')}</div></section>
-    <section class="card rise" style="--i:2"><div class="card-h"><div><h3>REST API and webhooks</h3><small>Live API endpoint schema</small></div><button class="btn sm r" data-toast="Copied to clipboard" data-ic="check">Copy</button></div><pre style="margin:0;padding:18px;border-radius:14px;background:var(--side);color:#C5CDEE;overflow:auto;font:500 .82rem/1.7 ui-monospace,Menlo,monospace">GET /api/students?risk=high&amp;campus=lakeview
-Authorization: Bearer edu_live_••••••••••••
-
-POST /v1/webhooks
-{ "event": "attendance.below_threshold", "url": "https://school.example/hooks" }</pre></section>`)
-  };
-};
-
-/* ===== Languages & accessibility ===== */
-VIEWS.a11y = m => ({
-  html: page(m, `<div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><h3>Try it now</h3></div><div style="display:grid;gap:18px"><label class="field">Text size: <b id="fv">100%</b><input type="range" id="fs" min="85" max="130" value="100"></label><div class="li"><div class="tx"><b>High contrast</b><small>Stronger borders and text</small></div><button class="tg" data-own="1" id="hc" aria-pressed="false" aria-label="High contrast"></button></div><div class="li"><div class="tx"><b>Reduce motion</b><small>Turns animations off</small></div><button class="tg" data-own="1" id="rm" aria-pressed="false" aria-label="Reduce motion"></button></div><div class="li"><div class="tx"><b>Right-to-left layout</b><small>Arabic, Urdu, Hebrew</small></div><button class="tg" data-own="1" id="rl" aria-pressed="${document.documentElement.dir === 'rtl'}" aria-label="Right-to-left layout"></button></div><label class="field">Language<select class="inp" id="lg"><option>English</option><option>Español</option><option>العربية</option><option>اردو</option><option>Français</option><option>中文</option></select></label></div></section>
-  <section class="card rise" style="--i:2"><div class="card-h"><h3>Built in</h3></div><div class="list">${[['Screen reader labels', 'Every control is named', 'eye'], ['Keyboard navigation', 'Press Ctrl+K to jump anywhere, Esc to close', 'key'], ['Accessible forms', 'Visible labels and clear errors', 'file'], ['Mobile-responsive', 'Works from phones to wall displays', 'phone']].map(x => `<div class="li"><div class="ic-b tone-tl">${icon(x[2], 18)}</div><div class="tx"><b>${x[0]}</b><small>${x[1]}</small></div></div>`).join('')}</div></section></div>`),
-  init: v => {
-    const root = document.documentElement, tg = (id, fn) => { const b = $(id, v); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); fn(on); }; };
-    $('#fs', v).oninput = e => { root.style.setProperty('--fs', e.target.value / 100); $('#fv', v).textContent = e.target.value + '%'; };
-    tg('#hc', on => { if (on) root.dataset.contrast = 'high'; else delete root.dataset.contrast; });
-    tg('#rm', on => { if (on) root.dataset.motion = 'off'; else delete root.dataset.motion; });
-    tg('#rl', on => { root.dir = on ? 'rtl' : 'ltr'; });
-    $('#lg', v).onchange = e => { const rtl = ['العربية', 'اردو'].includes(e.target.value); root.dir = rtl ? 'rtl' : 'ltr'; $('#rl', v).setAttribute('aria-pressed', rtl); toast('Language set to ' + e.target.value, 'globe'); };
+      wireCharts(v);
+    });
   }
 });
+
+/* ===== Health & wellness ===== */
+VIEWS.health = m => ({
+  html: page(m, `<div class="grid g4" id="h-k">${loading()}</div><div class="split rev"><div style="display:grid;gap:20px;align-content:start"><section class="card rise" style="--i:1;display:flex;gap:16px;align-items:center" id="h-imm"></section><section class="card rise" style="--i:2"><div class="card-h"><div><h3>Medical alerts</h3><small>From student allergy and medication records</small></div></div><div class="list" id="h-al">${loading()}</div></section></div>
+  <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Nurse office log</h3><small>Most recent first</small></div><div class="r"><button class="btn sm" id="nv-exp">${icon('dl', 16)}Export</button><button class="btn pri sm" id="nv">${icon('plus', 16)}Log visit</button></div></div><div class="tw" id="nb">${loading()}</div></section></div>`),
+  init: async v => {
+    let visits = [], students = [];
+    const fields = () => [{ k: 'student', l: 'Student', o: 'students', req: true }, { k: 'date', l: 'Date', t: 'date', def: () => localISO(), req: true }, { k: 'time', l: 'Time', t: 'time', def: () => new Date().toTimeString().slice(0, 5) }, { k: 'reason', l: 'Reason', req: true }, { k: 'treatment', l: 'Treatment / medication given' }, { k: 'outcome', l: 'Outcome', o: ['Returned to class', 'Rested and returned', 'Sent home', 'Parent called', 'Referred to doctor', 'Emergency services'] }, { k: 'guardianNotified', l: 'Guardian notified', o: ['Yes', 'No'] }, { k: 'notes', l: 'Notes', t: 'textarea' }];
+    const render = () => {
+      const t = localISO(), act = students.filter(s => (s.status || 'Active') === 'Active');
+      const known = act.filter(s => s.immunized === 'Yes' || s.immunized === 'No'), yes = act.filter(s => s.immunized === 'Yes').length;
+      $('#h-k', v).innerHTML = [['Visits today', visits.filter(x => x.date === t).length, 'pulse', 'ro'], ['Visits this month', visits.filter(x => (x.date || '').slice(0, 7) === t.slice(0, 7)).length, 'cal', 'bl'], ['Students with allergies', act.filter(s => s.allergies).length, 'alert', 'am'], ['On medication', act.filter(s => s.medications).length, 'pulse', 'vi']].map((x, i) => kpiCard(x[0], num(x[1]), x[2], x[3], '', i + 1)).join('');
+      $('#h-imm', v).innerHTML = known.length ? `${ring(Math.round(yes / known.length * 100), { size: 96, thick: 11, color: C.g, suf: '%' })}<div><h3>Immunization compliance</h3><span class="note">${yes} of ${known.length} students with a recorded status are up to date${act.length - known.length ? `; ${act.length - known.length} unknown` : ''}.</span></div>` : `<div>${empty('shield', 'No immunization data', 'Record each student\'s immunization status in their SIS profile.')}</div>`;
+      const al = act.filter(s => s.allergies || s.medications);
+      $('#h-al', v).innerHTML = al.length ? al.map(s => `<div class="li">${avatar(s.name)}<div class="tx"><b>${esc(s.name)}</b><small>${s.allergies ? 'Allergy: ' + esc(s.allergies) : ''}${s.allergies && s.medications ? ' · ' : ''}${s.medications ? 'Medication: ' + esc(s.medications) : ''}</small></div></div>`).join('') : empty('pulse', 'No medical alerts', 'Allergies and medications entered in student profiles appear here.');
+      $('#nb', v).innerHTML = visits.length ? `<table><thead><tr><th>Student</th><th>Reason</th><th>When</th><th>Outcome</th><th></th></tr></thead><tbody>${visits.map((r, i) => `<tr style="--i:${Math.min(i, 20)}"><td><div class="person">${avatar(r.student)}<b>${esc(r.student)}</b></div></td><td>${esc(r.reason)}${r.treatment ? `<br><small class="note">${esc(r.treatment)}</small>` : ''}</td><td>${fmtDate(r.date)}${r.time ? ' · ' + esc(r.time) : ''}</td><td>${esc(r.outcome || '—')}</td><td><div class="acts"><button class="icon-btn" data-e="${r.id}" aria-label="Edit">${icon('edit', 14)}</button><button class="icon-btn" data-d="${r.id}" aria-label="Delete">${icon('trash', 14)}</button></div></td></tr>`).join('')}</tbody></table>` : empty('pulse', 'No visits logged', 'Log the first nurse office visit.');
+      countUp(v); wireCharts(v);
+    };
+    const load = async () => { try { [visits, students] = await Promise.all([API.list('nursevisits', { campus: st.campus }), API.list('students', { campus: st.campus })]); visits.sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || ''))); render(); } catch (e) { $('#nb', v).innerHTML = empty('alert', 'Could not load', esc(e.message)); } };
+    const edit = r => formModal({ title: r ? 'Edit visit' : 'Log nurse visit', fields: fields(), values: r || {}, onSubmit: async x => { const s = students.find(y => y.name === x.student); if (s) { x.studentId = s.id; x.campus = s.campus || ''; } r ? await API.update('nursevisits', r.id, x) : await API.create('nursevisits', x); toast('Visit saved', 'pulse'); load(); } });
+    $('#nv', v).onclick = () => edit();
+    $('#nv-exp', v).onclick = () => { if (!visits.length) return toast('Nothing to export', 'alert'); download(`nurse-visits-${localISO()}.csv`, toCSV(['Student', 'Date', 'Time', 'Reason', 'Treatment', 'Outcome', 'Guardian notified', 'Notes'], visits.map(x => [x.student, x.date, x.time, x.reason, x.treatment, x.outcome, x.guardianNotified, x.notes])), 'text/csv'); };
+    v.addEventListener('click', async e => { const ed = e.target.closest('[data-e]'); if (ed) edit(visits.find(x => x.id === ed.dataset.e)); const d = e.target.closest('[data-d]'); if (d && await confirmBox('Delete this visit record?')) { try { await API.remove('nursevisits', d.dataset.d); load(); } catch (err) { fail(err); } } });
+    load();
+  }
+});
+
+/* ===== Safety & security ===== */
+VIEWS.safe = m => ({
+  html: page(m, `<div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Visitor check-in</h3><small>Registers the visitor and issues a QR badge</small></div></div><form id="vf" class="fgrid" style="margin-top:0"><label class="field">Visitor name <span class="req">*</span><input class="inp" name="name" required></label><label class="field">Purpose <span class="req">*</span><select class="inp" name="purpose"><option>Parent meeting</option><option>Pickup</option><option>Delivery</option><option>Contractor</option><option>Interview</option><option>Official visit</option><option>Other</option></select></label><label class="field">Meeting / host<input class="inp" name="host"></label><label class="field">Phone<input class="inp" name="phone" type="tel"></label><p class="ferr full"></p><button class="btn pri full" type="submit">${icon('badge', 18)}Check in and issue badge</button></form><div id="vb" style="margin-top:16px"></div>
+  <h3 style="font-size:1rem;margin:18px 0 8px">On site now</h3><div class="list" id="vl">${loading()}</div></section>
+  <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Pickup authorization</h3><small>Verify the person at the gate against the student's authorized list</small></div></div><div id="pk-p" style="margin-bottom:10px"></div><div id="pk-l" class="note"></div><form id="pf" style="display:flex;gap:10px;margin-top:10px"><label class="sr" for="pn">Person at the gate</label><input class="inp" id="pn" placeholder="Full name of person collecting"><button class="btn pri" type="submit">${icon('scan', 18)}Verify</button></form><div id="pr" style="margin-top:16px"></div>
+  <div class="card-h" style="margin-top:20px"><div><h3>Drills & incidents</h3><small>Lockdown/evacuation drills and safety incident reports</small></div><button class="btn sm r" id="inc-add">${icon('plus', 16)}Record</button></div><div class="list" id="incl">${loading()}</div></section></div>`),
+  init: async v => {
+    let visitors = [], incidents = [], cur = null;
+    const loadV = async () => {
+      try { [visitors, incidents] = await Promise.all([API.list('visitors', { campus: st.campus }), API.list('incidents', { campus: st.campus })]); } catch (e) { $('#vl', v).innerHTML = empty('alert', 'Could not load', esc(e.message)); return; }
+      const on = visitors.filter(x => x.status === 'Checked in');
+      $('#vl', v).innerHTML = on.length ? on.map(x => `<div class="li">${avatar(x.name)}<div class="tx"><b>${esc(x.name)}</b><small>${esc(x.purpose)}${x.host ? ' · ' + esc(x.host) : ''} · in at ${fmtTime(x.createdAt)}</small></div><button class="btn sm" data-out="${x.id}">Check out</button></div>`).join('') : empty('badge', 'No visitors on site', `${visitors.length} visit(s) recorded in total.`);
+      $('#incl', v).innerHTML = incidents.length ? incidents.slice(0, 12).map(x => `<div class="li"><div class="ic-b tone-${x.type === 'Drill' ? 'tl' : x.severity === 'High' ? 'ro' : 'am'}">${icon(x.type === 'Drill' ? 'shield' : 'alert', 18)}</div><div class="tx"><b>${esc(x.title)}</b><small>${esc(x.type || '')} · ${fmtDate(x.date || x.createdAt)}${x.campus ? ' · ' + esc(x.campus) : ''}</small></div>${pill(x.status, OK)}<button class="icon-btn" data-ie="${x.id}" aria-label="Edit">${icon('edit', 14)}</button></div>`).join('') : empty('shield', 'No drills or incidents recorded', 'Record lockdown/evacuation drills and any safety incidents.');
+    };
+    const badge = x => `<div class="idc" style="max-width:360px;animation:pop .6s var(--ease)"><div style="display:flex;justify-content:space-between;align-items:flex-start;height:100%;gap:10px"><div style="display:grid;align-content:space-between;height:100%"><div style="font:800 .7rem var(--font-b);letter-spacing:.14em">VISITOR · ${esc(fmtDate(x.createdAt))}</div><div><b style="font:700 1.5rem var(--font-d)">${esc(x.name)}</b><div style="opacity:.9">${esc(x.purpose)}${x.host ? ' · ' + esc(x.host) : ''}</div><div style="opacity:.8;font-size:.75rem">Badge ${esc(x.badgeCode)}</div></div></div>${qrImg('VISITOR:' + x.badgeCode, 76)}</div></div><button class="btn sm" style="margin-top:10px" onclick="window.print()">${icon('file', 14)}Print badge</button>`;
+    $('#vf', v).onsubmit = async e => {
+      e.preventDefault(); const f = e.target; if (!f.name.value.trim()) { $('.ferr', f).textContent = 'Visitor name is required'; return; }
+      try { const x = await API.create('visitors', { name: f.name.value.trim(), purpose: f.purpose.value, host: f.host.value.trim(), phone: f.phone.value.trim(), campus: st.campus || '', status: 'Checked in', badgeCode: 'V-' + Date.now().toString(36).toUpperCase() }); $('#vb', v).innerHTML = badge(x); f.reset(); $('.ferr', f).textContent = ''; toast('Visitor checked in: ' + x.name, 'badge'); loadV(); }
+      catch (err) { $('.ferr', f).textContent = err.message; }
+    };
+    const incFields = [{ k: 'title', l: 'Title', req: true }, { k: 'type', l: 'Type', o: ['Drill', 'Safety incident', 'Discipline', 'Security', 'Medical', 'Other'], req: true }, { k: 'date', l: 'Date', t: 'date', def: () => localISO(), req: true }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'student', l: 'Student involved', o: 'students' }, { k: 'severity', l: 'Severity', o: ['Low', 'Medium', 'High'] }, { k: 'status', l: 'Status', o: ['Open', 'Closed'], def: 'Open', req: true }, { k: 'details', l: 'Details / actions taken', t: 'textarea' }];
+    const incEdit = r => formModal({ title: r ? 'Edit record' : 'Record drill or incident', fields: incFields, values: r || {}, onSubmit: async x => { if (x.student) { const s = (await API.list('students')).find(y => y.name === x.student); if (s) x.studentId = s.id; } r ? await API.update('incidents', r.id, x) : await API.create('incidents', x); toast('Saved', 'shield'); loadV(); } });
+    $('#inc-add', v).onclick = () => incEdit();
+    v.addEventListener('click', async e => {
+      const o = e.target.closest('[data-out]'); if (o) { try { await API.update('visitors', o.dataset.out, { status: 'Checked out', checkedOutAt: new Date().toISOString(), _log: 'Visitor checked out: ' + (visitors.find(x => x.id === o.dataset.out) || {}).name }); toast('Visitor checked out'); loadV(); } catch (err) { fail(err); } }
+      const ie = e.target.closest('[data-ie]'); if (ie) incEdit(incidents.find(x => x.id === ie.dataset.ie));
+    });
+    loadV();
+    studentPicker(v, '#pk-p', s => { cur = s; $('#pr', v).innerHTML = ''; const list = s ? (Array.isArray(s.authorizedPickup) ? s.authorizedPickup : String(s.authorizedPickup || '').split(',').map(x => x.trim()).filter(Boolean)) : []; $('#pk-l', v).innerHTML = s ? (list.length ? 'Authorized: ' + list.map(esc).join(', ') : `No authorized pickup list for ${esc(s.name)}. <a href="#m2">Add one in the SIS profile.</a>`) : ''; });
+    $('#pf', v).onsubmit = async e => {
+      e.preventDefault(); const n = $('#pn', v).value.trim(); if (!n || !cur) return;
+      const list = Array.isArray(cur.authorizedPickup) ? cur.authorizedPickup : String(cur.authorizedPickup || '').split(',').map(x => x.trim()).filter(Boolean);
+      const ok = list.some(a => a.toLowerCase().replace(/\s+/g, ' ') === n.toLowerCase().replace(/\s+/g, ' '));
+      $('#pr', v).innerHTML = `<div class="card" style="animation:pop .5s var(--ease);background:var(--${ok ? 'green' : 'rose'}-soft);border-color:transparent;display:flex;gap:12px;align-items:center"><span style="color:var(--${ok ? 'green' : 'rose'})">${icon(ok ? 'check' : 'alert', 26)}</span><div><b>${ok ? 'Authorized: release student after checking photo ID' : 'Not on the authorized list'}</b><div class="note">${ok ? esc(n) + ' is listed for ' + esc(cur.name) : 'Do not release. Contact the guardian' + (cur.guardianPhone ? ' at ' + esc(cur.guardianPhone) : '') + '.'}</div></div></div>`;
+      API.create('pickups', { person: n, student: cur.name, studentId: cur.id, result: ok ? 'Authorized' : 'Denied', campus: cur.campus || '' }).catch(() => { });
+    };
+  }
+});
+
+/* ===== Library ===== */
+VIEWS.lib = m => ({
+  html: page(m, `<div class="grid g4" id="lb-k">${loading()}</div><section class="card rise" style="--i:1"><div class="card-h"><div class="tools"><label class="sr" for="lq">Search catalog</label><input class="inp" id="lq" placeholder="Title, author, ISBN or borrower"><select class="sel" id="lf" aria-label="Filter"><option value="">All titles</option><option value="in">Available</option><option value="out">Issued</option><option value="late">Overdue</option></select></div><div class="r"><button class="btn sm" id="lb-exp">${icon('dl', 16)}Export</button><button class="btn sm pri" id="lb-add">${icon('plus', 16)}Add title</button></div></div><div class="tw" id="lb">${loading()}</div></section>`),
+  init: v => {
+    let B = [];
+    const fields = [{ k: 'title', l: 'Title', req: true }, { k: 'author', l: 'Author' }, { k: 'isbn', l: 'ISBN / barcode' }, { k: 'category', l: 'Category' }, { k: 'format', l: 'Format', o: ['Print', 'E-book', 'Audio', 'Digital resource'], def: 'Print' }, { k: 'location', l: 'Shelf / link' }, { k: 'campus', l: 'Campus', o: 'campuses' }];
+    const late = b => b.issuedTo && b.dueDate && b.dueDate < localISO();
+    const render = () => {
+      const q = $('#lq', v).value.toLowerCase(), f = $('#lf', v).value;
+      $('#lb-k', v).innerHTML = [['Titles', B.length, 'lib', 'bl'], ['Issued', B.filter(b => b.issuedTo).length, 'users', 'tl'], ['Overdue', B.filter(late).length, 'clock', 'ro'], ['Available', B.filter(b => !b.issuedTo).length, 'check', 'gr']].map((x, i) => kpiCard(x[0], num(x[1]), x[2], x[3], '', i + 1)).join(''); countUp($('#lb-k', v));
+      const rows = B.filter(b => (!q || [b.title, b.author, b.isbn, b.issuedTo].join(' ').toLowerCase().includes(q)) && (!f || (f === 'in' ? !b.issuedTo : f === 'out' ? b.issuedTo : late(b))));
+      $('#lb', v).innerHTML = rows.length ? `<table><thead><tr><th>Title</th><th class="hide-m">ISBN</th><th>Status</th><th>Borrower / due</th><th></th></tr></thead><tbody>${rows.map((b, i) => `<tr style="--i:${Math.min(i, 20)}"><td><b>${esc(b.title)}</b><br><small class="note">${esc(b.author || '')}${b.format && b.format !== 'Print' ? ' · ' + esc(b.format) : ''}</small></td><td class="num hide-m">${esc(b.isbn || '—')}</td><td><span class="pill ${late(b) ? 'hi' : b.issuedTo ? 'md' : 'lo'}"><i></i>${late(b) ? 'Overdue' : b.issuedTo ? 'Issued' : 'Available'}</span></td><td>${b.issuedTo ? `${esc(b.issuedTo)}<br><small class="note">due ${fmtDate(b.dueDate)}</small>` : '<span class="muted">—</span>'}</td><td><div class="acts"><button class="btn sm" data-ir="${b.id}">${b.issuedTo ? 'Return' : 'Issue'}</button><button class="icon-btn" data-e="${b.id}" aria-label="Edit">${icon('edit', 14)}</button><button class="icon-btn" data-d="${b.id}" aria-label="Delete">${icon('trash', 14)}</button></div></td></tr>`).join('')}</tbody></table>` : empty('lib', B.length ? 'No titles match' : 'Catalog is empty', B.length ? 'Try a different search or filter.' : 'Add the first title to your catalog.');
+    };
+    const load = async () => { try { B = await API.list('books', { campus: st.campus, sort: 'title' }); render(); } catch (e) { $('#lb', v).innerHTML = empty('alert', 'Could not load catalog', esc(e.message)); } };
+    const edit = b => formModal({ title: b ? 'Edit title' : 'Add title', fields, values: b || {}, onSubmit: async x => { b ? await API.update('books', b.id, x) : await API.create('books', x); toast('Catalog saved', 'lib'); load(); } });
+    $('#lq', v).oninput = render; $('#lf', v).onchange = render; $('#lb-add', v).onclick = () => edit();
+    $('#lb-exp', v).onclick = () => { if (!B.length) return toast('Nothing to export', 'alert'); download(`library-${localISO()}.csv`, toCSV(['Title', 'Author', 'ISBN', 'Category', 'Format', 'Issued to', 'Due', 'Status'], B.map(b => [b.title, b.author, b.isbn, b.category, b.format, b.issuedTo, b.dueDate, late(b) ? 'Overdue' : b.issuedTo ? 'Issued' : 'Available'])), 'text/csv'); };
+    v.addEventListener('click', async e => {
+      const ed = e.target.closest('[data-e]'); if (ed) return edit(B.find(b => b.id === ed.dataset.e));
+      const d = e.target.closest('[data-d]'); if (d) { const b = B.find(x => x.id === d.dataset.d); if (await confirmBox(`Remove <b>${esc(b.title)}</b> from the catalog?`)) { try { await API.remove('books', b.id); load(); } catch (err) { fail(err); } } return; }
+      const ir = e.target.closest('[data-ir]');
+      if (ir) {
+        const b = B.find(x => x.id === ir.dataset.ir);
+        if (b.issuedTo) { try { await API.update('books', b.id, { issuedTo: '', dueDate: '', returnedAt: new Date().toISOString(), _log: `Returned: ${b.title} (from ${b.issuedTo})` }); toast(`${b.title} returned`, 'lib'); load(); } catch (err) { fail(err); } }
+        else formModal({ title: `Issue “${esc(b.title)}”`, fields: [{ k: 'issuedTo', l: 'Borrower (student or staff)', o: 'students', req: true }, { k: 'dueDate', l: 'Due date', t: 'date', req: true, def: () => localISO(new Date(Date.now() + 14 * 864e5)) }], submit: 'Issue', onSubmit: async x => { await API.update('books', b.id, { ...x, issuedAt: new Date().toISOString(), _log: `Issued: ${b.title} to ${x.issuedTo}` }); toast(`${b.title} issued to ${x.issuedTo}`, 'lib'); load(); } });
+      }
+    });
+    load();
+  }
+});
+
+/* ===== Enterprise security ===== */
+const AREAS = ['Students', 'Grades', 'Attendance', 'Finance', 'HR', 'Health', 'Settings'];
+const ROLES = ['Administrator', 'Principal', 'Teacher', 'Accountant', 'Nurse', 'Counselor', 'Front desk', 'Parent'];
+VIEWS.sec = m => ({
+  html: page(m, `<div class="banner" style="background:var(--${st.auth.required ? 'green' : 'amber'}-soft);color:var(--${st.auth.required ? 'green' : 'amber'})">${icon(st.auth.required ? 'lock' : 'alert', 20)}${st.auth.required ? 'Administrator sign-in is enabled. All API endpoints require a valid session.' : 'Sign-in is NOT enabled. Set ADMIN_PASSWORD in the server environment to require a password for this ERP.'}</div>
+  <div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>User directory</h3><small>People who need access and their role</small></div><button class="btn sm pri r" id="u-add">${icon('plus', 16)}Add user</button></div><div class="list" id="ul">${loading()}</div></section>
+  <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Audit log</h3><small>Every change made through the API</small></div><button class="btn sm r" id="aud-exp">${icon('dl', 16)}Export</button></div><div class="list" id="aud" style="max-height:420px;overflow:auto">${loading()}</div></section></div>
+  <section class="card rise" style="--i:3"><div class="card-h"><div><h3>Role permission matrix</h3><small>Your access policy per role. Click a cell to change it; saved to settings.</small></div></div><div class="tw" id="pm"></div><p class="note" style="margin-top:10px">This deployment has a single administrator sign-in; the matrix documents the policy to enforce when per-user accounts are introduced.</p></section>`),
+  init: async v => {
+    const P = Object.assign({}, st.settings.permissions || {});
+    const drawP = () => { $('#pm', v).innerHTML = `<table><thead><tr><th>Role</th>${AREAS.map(a => `<th>${a}</th>`).join('')}</tr></thead><tbody>${ROLES.map((r, i) => `<tr style="--i:${i}"><td><b>${r}</b></td>${AREAS.map(a => { const x = (P[r] || {})[a] || (r === 'Administrator' ? 'Full' : 'None'); return `<td><button class="pill ${x === 'Full' ? 'lo' : x === 'View' ? 'bl' : 'hi'}" data-pr="${r}|${a}" style="cursor:pointer">${x}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>`; };
+    drawP();
+    $('#pm', v).onclick = async e => { const b = e.target.closest('[data-pr]'); if (!b) return; const [r, a] = b.dataset.pr.split('|'), cur = (P[r] || {})[a] || (r === 'Administrator' ? 'Full' : 'None'), nx = { None: 'View', View: 'Full', Full: 'None' }[cur]; P[r] = { ...(P[r] || {}), [a]: nx }; drawP(); try { await API.saveSettings({ permissions: { [r]: P[r] } }); } catch (err) { fail(err); } };
+    let users = [];
+    const loadU = async () => {
+      try { users = await API.list('users'); } catch (e) { $('#ul', v).innerHTML = empty('alert', 'Could not load', esc(e.message)); return; }
+      $('#ul', v).innerHTML = users.length ? users.map(u => `<div class="li">${avatar(u.name)}<div class="tx"><b>${esc(u.name)}</b><small>${esc(u.role)}${u.email ? ' · ' + esc(u.email) : ''}${u.campus ? ' · ' + esc(u.campus) : ''}</small></div>${pill(u.status || 'Active', OK)}<button class="icon-btn" data-ue="${u.id}" aria-label="Edit">${icon('edit', 14)}</button><button class="icon-btn" data-ud="${u.id}" aria-label="Delete">${icon('trash', 14)}</button></div>`).join('') : empty('key', 'No users recorded', 'Record the staff who need access and their roles.');
+    };
+    const ufields = [{ k: 'name', l: 'Name', req: true }, { k: 'email', l: 'Email', t: 'email' }, { k: 'role', l: 'Role', o: ROLES, req: true }, { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'twoFactor', l: 'Two-factor', o: ['Required', 'Not required'] }, { k: 'status', l: 'Status', o: ['Active', 'Inactive'], def: 'Active' }];
+    const uedit = u => formModal({ title: u ? 'Edit user' : 'Add user', fields: ufields, values: u || {}, onSubmit: async x => { u ? await API.update('users', u.id, x) : await API.create('users', x); toast('User saved'); loadU(); } });
+    $('#u-add', v).onclick = () => uedit();
+    v.addEventListener('click', async e => { const ue = e.target.closest('[data-ue]'); if (ue) uedit(users.find(u => u.id === ue.dataset.ue)); const ud = e.target.closest('[data-ud]'); if (ud && await confirmBox('Delete this user record?')) { try { await API.remove('users', ud.dataset.ud); loadU(); } catch (err) { fail(err); } } });
+    let acts = [];
+    try { acts = await API.list('activities', { limit: 500 }); $('#aud', v).innerHTML = acts.length ? acts.slice(0, 100).map(actItem).join('') : empty('lock', 'No changes recorded yet', 'Every create, update and delete will be listed here.'); } catch (e) { $('#aud', v).innerHTML = empty('alert', 'Could not load', esc(e.message)); }
+    $('#aud-exp', v).onclick = () => { if (!acts.length) return toast('Nothing to export', 'alert'); download(`audit-log-${localISO()}.csv`, toCSV(['When', 'Event', 'Description', 'Module'], acts.map(a => [a.createdAt, a.event, a.text, a.module])), 'text/csv'); };
+    loadU();
+  }
+});
+
+/* ===== Integrations & API ===== */
+const CONNECTORS = [['Stripe', 'Payment gateway'], ['JazzCash / Easypaisa', 'Payment gateway'], ['SendGrid', 'Email service'], ['Twilio', 'SMS provider'], ['Firebase Push', 'Push notifications'], ['Google Workspace', 'Directory and Drive'], ['Microsoft 365', 'Directory and Office'], ['Google Calendar', 'Calendar'], ['Outlook Calendar', 'Calendar'], ['Zoom', 'Online classes'], ['Microsoft Teams', 'Online classes'], ['Moodle / Canvas', 'Learning management'], ['QuickBooks', 'Accounting'], ['Biometric readers', 'Attendance devices'], ['RFID gates', 'Library and entry'], ['GPS fleet', 'Bus tracking']];
+VIEWS.int = m => ({
+  html: page(m, `<section class="card rise" style="--i:1"><div class="card-h"><div><h3>Integration registry</h3><small>Track each external system: Not used → Planned → Configured → Live. Saved to settings; providers marked Live are used by Emergency Mode and messaging labels.</small></div></div><div class="grid g3" id="cn"></div></section>
+  <div class="grid g2"><section class="card rise" style="--i:2"><div class="card-h"><div><h3>Outbound webhooks</h3><small>The server POSTs JSON to these URLs when matching events happen</small></div><button class="btn sm pri r" id="wh-add">${icon('plus', 16)}Add webhook</button></div><div class="list" id="whl"></div><p class="note" style="margin-top:10px">Events look like <code>students.created</code>, <code>invoices.updated</code>, <code>emergencyalerts.created</code>. Use <code>*</code> for all or <code>students.*</code> for one collection.</p></section>
+  <section class="card rise" style="--i:3"><div class="card-h"><div><h3>REST API</h3><small>Same-origin JSON API used by this app</small></div><button class="btn sm r" id="api-copy">${icon('file', 16)}Copy</button></div><pre id="api-doc" style="margin:0;padding:18px;border-radius:14px;background:var(--side);color:#C5CDEE;overflow:auto;font:500 .8rem/1.7 ui-monospace,Menlo,monospace;max-height:380px"></pre></section></div>`),
+  init: v => {
+    const S = Object.assign({}, st.settings.connectors || {}), STATES = ['Not used', 'Planned', 'Configured', 'Live'];
+    $('#cn', v).innerHTML = CONNECTORS.map((x, i) => `<div class="card hov" style="padding:14px;display:flex;align-items:center;gap:12px;animation:rise .5s var(--ease) backwards;animation-delay:${i * 30}ms"><span class="ic-b tone-bl" style="width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font:800 1rem var(--font-d)">${esc(x[0][0])}</span><div style="flex:1;min-width:0"><b>${esc(x[0])}</b><div class="note">${esc(x[1])}</div></div><select class="sel" data-cn="${esc(x[0])}" aria-label="${esc(x[0])} status" style="height:34px">${STATES.map(s => `<option ${s === (S[x[0]] || 'Not used') ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`).join('');
+    $('#cn', v).onchange = async e => { const s = e.target.closest('[data-cn]'); if (!s) return; try { await API.saveSettings({ connectors: { [s.dataset.cn]: s.value } }); toast(`${s.dataset.cn}: ${s.value}`, 'plug'); } catch (err) { fail(err); } };
+    const drawW = () => { const W = st.settings.webhooks || []; $('#whl', v).innerHTML = W.length ? W.map((w, i) => `<div class="li"><div class="ic-b tone-${w.active === false ? 'bl' : 'gr'}">${icon('plug', 18)}</div><div class="tx"><b style="word-break:break-all">${esc(w.url)}</b><small>${esc(w.event)} · ${w.active === false ? 'paused' : 'active'}</small></div><button class="btn sm" data-wt="${i}">${w.active === false ? 'Resume' : 'Pause'}</button><button class="icon-btn" data-wd="${i}" aria-label="Delete">${icon('trash', 14)}</button></div>`).join('') : empty('plug', 'No webhooks', 'Add a URL to receive events from this ERP.'); };
+    const saveW = async W => { await API.saveSettings({ webhooks: W }); drawW(); };
+    $('#wh-add', v).onclick = () => formModal({ title: 'Add webhook', fields: [{ k: 'url', l: 'HTTPS URL', req: true, t: 'url', ph: 'https://example.com/hooks/edunova', full: true }, { k: 'event', l: 'Event', req: true, def: '*', ph: 'e.g. students.created' }], onSubmit: async x => { if (!/^https?:\/\//i.test(x.url)) throw new Error('URL must start with http:// or https://'); await saveW([...(st.settings.webhooks || []), { url: x.url, event: x.event, active: true }]); toast('Webhook added', 'plug'); } });
+    v.addEventListener('click', async e => {
+      const t = e.target.closest('[data-wt]'); if (t) { const W = [...(st.settings.webhooks || [])]; W[+t.dataset.wt] = { ...W[+t.dataset.wt], active: W[+t.dataset.wt].active === false }; try { await saveW(W); } catch (err) { fail(err); } }
+      const d = e.target.closest('[data-wd]'); if (d && await confirmBox('Delete this webhook?')) { const W = [...(st.settings.webhooks || [])]; W.splice(+d.dataset.wd, 1); try { await saveW(W); } catch (err) { fail(err); } }
+    });
+    drawW();
+    const cols = Object.values(MCOL).concat(['departments', 'academicyears', 'announcements', 'assignments', 'lessonplans', 'substitutions', 'certifications', 'leaves', 'jobs', 'questions', 'attendance', 'maintenance', 'expenses', 'mealaccounts', 'stock', 'vendors', 'incidents', 'pickups', 'emergencyalerts', 'templates', 'events', 'volunteer', 'scholarships', 'internships']).filter((x, i, a) => a.indexOf(x) === i).sort();
+    const doc = `# Authentication\nPOST   /api/auth            {"password": "..."}  → session cookie (when ADMIN_PASSWORD is set)\nDELETE /api/auth            sign out\n\n# Records (JSON)\nGET    /api/data/{collection}?q=&f.field=value&sort=-createdAt&limit=500\nGET    /api/data/{collection}?id={id}\nPOST   /api/data/{collection}          create\nPUT    /api/data/{collection}?id={id}  partial update\nDELETE /api/data/{collection}?id={id}\nGET    /api/data/students?enrich=1     with computed attendance %, GPA, risk\nGET    /api/data/activities            audit log (read-only)\n\n# Aggregates & tools\nGET    /api/dashboard?campus=&today=YYYY-MM-DD\nGET    /api/status\nGET    /api/settings · PUT /api/settings\nPOST   /api/copilot          {"query": "attendance below 85%"}\nGET    /api/qr?text=...      SVG QR code\n\n# Collections\n${cols.join(', ')}`;
+    $('#api-doc', v).textContent = doc;
+    $('#api-copy', v).onclick = () => navigator.clipboard.writeText(doc).then(() => toast('API reference copied')).catch(() => toast('Copy failed', 'alert'));
+  }
+});
+
+/* ===== Languages & accessibility (preferences saved per browser) ===== */
+VIEWS.a11y = m => ({
+  html: page(m, `<div class="grid g2"><section class="card rise" style="--i:1"><div class="card-h"><div><h3>Display preferences</h3><small>Saved on this device</small></div></div><div style="display:grid;gap:18px"><label class="field">Text size: <b id="fv">100%</b><input type="range" id="fs" min="85" max="130" value="100"></label><div class="li"><div class="tx"><b>High contrast</b><small>Stronger borders and text</small></div><button class="tg" data-own="1" id="hc" aria-pressed="false" aria-label="High contrast"></button></div><div class="li"><div class="tx"><b>Reduce motion</b><small>Turns animations off</small></div><button class="tg" data-own="1" id="rm" aria-pressed="false" aria-label="Reduce motion"></button></div><div class="li"><div class="tx"><b>Right-to-left layout</b><small>For Urdu, Arabic, Persian and Hebrew content</small></div><button class="tg" data-own="1" id="rl" aria-pressed="false" aria-label="Right-to-left layout"></button></div><label class="field">Content language (sets the page language tag; interface text is English)<select class="inp" id="lg"><option value="en">English</option><option value="ur">اردو (Urdu)</option><option value="ar">العربية (Arabic)</option><option value="es">Español</option><option value="fr">Français</option><option value="zh">中文</option></select></label></div></section>
+  <section class="card rise" style="--i:2"><div class="card-h"><h3>Built in</h3></div><div class="list">${[['Screen reader labels', 'Controls and dialogs have accessible names', 'eye'], ['Keyboard navigation', 'Ctrl+K to jump anywhere, Esc to close dialogs', 'key'], ['Accessible forms', 'Visible labels, required markers and clear errors', 'file'], ['Mobile-responsive', 'Works from phones to wall displays', 'phone']].map(x => `<div class="li"><div class="ic-b tone-tl">${icon(x[2], 18)}</div><div class="tx"><b>${x[0]}</b><small>${x[1]}</small></div></div>`).join('')}</div></section></div>`),
+  init: v => {
+    const root = document.documentElement;
+    const P = JSON.parse(store.get('a11y') || '{}'), save = () => store.set('a11y', JSON.stringify(P));
+    const apply = () => { root.style.setProperty('--fs', (P.fs || 100) / 100); if (P.hc) root.dataset.contrast = 'high'; else delete root.dataset.contrast; if (P.rm) root.dataset.motion = 'off'; else delete root.dataset.motion; root.lang = P.lang || 'en'; };
+    $('#fs', v).value = P.fs || 100; $('#fv', v).textContent = (P.fs || 100) + '%';
+    $('#hc', v).setAttribute('aria-pressed', !!P.hc); $('#rm', v).setAttribute('aria-pressed', !!P.rm); $('#rl', v).setAttribute('aria-pressed', root.dir === 'rtl'); $('#lg', v).value = P.lang || 'en';
+    $('#fs', v).oninput = e => { P.fs = +e.target.value; $('#fv', v).textContent = P.fs + '%'; apply(); save(); };
+    const tg = (id, fn) => { const b = $(id, v); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); fn(on); save(); }; };
+    tg('#hc', on => { P.hc = on; apply(); }); tg('#rm', on => { P.rm = on; apply(); });
+    tg('#rl', on => { root.dir = on ? 'rtl' : 'ltr'; store.set('dir', root.dir); });
+    $('#lg', v).onchange = e => { P.lang = e.target.value; const rtl = ['ur', 'ar'].includes(P.lang); root.dir = rtl ? 'rtl' : 'ltr'; store.set('dir', root.dir); $('#rl', v).setAttribute('aria-pressed', rtl); apply(); save(); toast('Language tag set to ' + e.target.selectedOptions[0].text, 'globe'); };
+  }
+});
+(function applyA11y() { try { const P = JSON.parse(localStorage.getItem('a11y') || '{}'), r = document.documentElement; if (P.fs) r.style.setProperty('--fs', P.fs / 100); if (P.hc) r.dataset.contrast = 'high'; if (P.rm) r.dataset.motion = 'off'; if (P.lang) r.lang = P.lang; } catch (e) { } })();
+

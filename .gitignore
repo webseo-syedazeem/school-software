@@ -1,7 +1,10 @@
 node_modules
 .next
 .env.local
+.env*.local
 *.env
 ref_edunova
 .DS_Store
 *.log
+demo-data-backup-*.json
+audit/

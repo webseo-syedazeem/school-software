@@ -5,6 +5,7 @@ const fmtN = n => Math.round(n).toLocaleString('en-US');
 const C = { b: 'var(--c-brand)', t: 'var(--c-teal)', a: 'var(--c-amber)', r: 'var(--c-rose)', v: 'var(--c-violet)', g: 'var(--c-green)' };
 
 function spark(data, color = C.b, w = 120, h = 40) {
+  if (!data || data.length < 2) return '';
   const id = 'sg' + (++_u), lo = Math.min(...data), hi = Math.max(...data), r = (hi - lo) || 1;
   const pts = data.map((v, i) => [i / (data.length - 1) * w, h - 5 - ((v - lo) / r) * (h - 12)]);
   const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
@@ -27,10 +28,11 @@ function frame(labels, series, o, kind) {
   let lo = o.min != null ? o.min : Math.min(...all), hi = o.max != null ? o.max : Math.max(...all);
   if (kind === 'bar') lo = o.min != null ? o.min : 0;
   if (o.min == null && kind === 'area') { const sp = (hi - lo) || 1; lo -= sp * .18; hi += sp * .18; }
-  if (kind === 'bar' && o.max == null) hi *= 1.12;
+  if (kind === 'bar' && o.max == null) hi = (hi || 1) * 1.12;
+  if (hi === lo) { hi = lo + 1; }
   const iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
   const n = labels.length;
-  const X = kind === 'bar' ? (i => pad.l + (i + .5) * iw / n) : (i => pad.l + i / (n - 1) * iw);
+  const X = kind === 'bar' ? (i => pad.l + (i + .5) * iw / n) : (i => n > 1 ? pad.l + i / (n - 1) * iw : pad.l + iw / 2);
   const Y = v => pad.t + ih - (v - lo) / (hi - lo) * ih;
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g += `<line class="grid" x1="${pad.l}" x2="${w - pad.r}" y1="${y}" y2="${y}"/><text class="axis" x="${pad.l - 9}" y="${y + 4}" text-anchor="end">${fy(v)}</text>`; }
@@ -75,7 +77,7 @@ function barChart(labels, series, o = {}) {
 }
 
 function donut(parts, { size = 170, thick = 20, center = '', sub = '' } = {}) {
-  const r = (size - thick) / 2, c = size / 2, tot = parts.reduce((a, p) => a + p.v, 0);
+  const r = (size - thick) / 2, c = size / 2, tot = parts.reduce((a, p) => a + p.v, 0) || 1;
   let off = 0, segs = '';
   parts.forEach((p, i) => {
     const pc = p.v / tot * 100;
@@ -108,8 +110,10 @@ function wireCharts(root) {
 }
 
 function countUp(root) {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off';
   root.querySelectorAll('[data-count]').forEach(el => {
     const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), pre = el.dataset.pre || '', suf = el.dataset.suf || '', dur = 1300;
+    if (still) { el.textContent = pre + (dec ? to.toFixed(dec) : Math.round(to).toLocaleString('en-US')) + suf; return; }
     const t0 = performance.now();
     const step = t => {
       const p = Math.min(1, (t - t0) / dur), e = p === 1 ? 1 : 1 - Math.pow(2, -10 * p), v = to * e;

@@ -1,88 +1,74 @@
-# EduNova School ERP · District Edition
+# EduNova School ERP
 
-> Full-Stack Next-Generation District School ERP & Student Information System (SIS) with Live MongoDB Integration & Vercel One-Click Deployment.
+A full-stack school / district ERP and Student Information System built with Next.js and MongoDB.
+**It ships with no sample data** — every number on every page is computed from records you enter.
 
----
-
-## 🚀 Live Architecture & Features
-
-This is a production-ready, full-stack application matching **100% pixel-perfect** the EduNova ERP design system, typography, animations, and all 33 modules across 8 groups:
-
-1. **Institution Management**: Multi-Campus Command Center, Live Campus Digital Twin, Student Information System (SIS), Smart Admissions Pipeline.
-2. **Artificial Intelligence**: AI School Copilot Assistant, Enterprise Analytics & BI, Predictive Scatter Map & Forecasts, Next-Gen Signature Capabilities.
-3. **People & Staff**: Teacher Dashboard with Live Attendance, Substitute & Appraisal Management, HR Directory.
-4. **Teaching & Learning**: Weighted Gradebook with GPA Calculations, Examinations & Seating Management, Smart Clashing Timetable, Personalized Learning Engine.
-5. **Portals & Mobile**: Parent Portal with AI Weekly Summaries, Student Goal Tracker, Interactive Mobile App Simulator.
-6. **Operations**: Live GPS Transit Tracker, Tuition & Installment Payment Calculator with Invoicing, Digital Library Catalog, Cafeteria & Inventory.
-7. **Care & Safety**: Student Health Clinic Nurse Office, Visitor Check-In & Badge Generator, Pickup Authorization Verifier.
-8. **Platform & Governance**: One-Tap Multi-Channel Emergency Broadcast, Role-Based Access Control, Connectors & Webhooks, Multi-Language & RTL Layout Engine.
-
----
-
-## 🗄️ Database & Environment Setup
-
-The application works **instantly out-of-the-box** using an intelligent reactive persistence engine, and connects seamlessly to **MongoDB Atlas** as soon as you provide your connection string.
-
-### 1. MongoDB Connection
-
-Open `.env.local` (or configure in Vercel) and paste your MongoDB Atlas URI:
-
-```env
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/edunova_erp?retryWrites=true&w=majority
-```
-
-Once connected, all data (students, applications, grades, invoices, health logs, visitors, emergencies) is permanently stored and synchronized in your MongoDB database collections.
-
----
-
-## ⚡ Deployment to Vercel
-
-The application is built with native Next.js and serverless API endpoints optimized for Vercel.
-
-### Method A: Deploy via Vercel CLI
-```bash
-npx vercel
-```
-Follow the prompts, and add `MONGODB_URI` when prompted for environment variables.
-
-### Method B: Deploy via GitHub
-1. Push this repository to GitHub.
-2. Import the repository in [Vercel](https://vercel.com/new).
-3. Under **Environment Variables**, add:
-   - **Key**: `MONGODB_URI`
-   - **Value**: Your MongoDB connection link
-4. Click **Deploy**.
-
----
-
-## 💻 Local Development
+## Quick start
 
 ```bash
-# Install dependencies
 npm install
-
-# Run development server
-npm run dev
-
-# Or build & start production server
-npm run build
-npm start
+cp .env.example .env.local   # then fill in MONGODB_URI and ADMIN_PASSWORD
+npm run dev                  # http://localhost:3000
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) in your browser.
+First run:
+1. Click your profile at the bottom of the sidebar → name your institution, administrator and currency.
+2. **Multi-School Management** → add campuses.
+3. **Student Information System** → add students or *Import CSV* (export first to get the template).
+4. Take attendance in **Teacher Dashboard**, enter scores in **Gradebook**, create invoices in **Finance**.
 
----
+## Configuration
 
-## 📡 Live REST API Endpoints
+| Variable | Required | Purpose |
+|---|---|---|
+| `MONGODB_URI` | Yes (production) | MongoDB connection. Without it data lives in temporary server memory. |
+| `ADMIN_PASSWORD` | Strongly recommended | Enables sign-in. Every page and `/api/*` call then needs a session. |
+| `AUTH_SECRET` | Optional | Session-cookie signing secret. |
 
-- `GET /api/status`: Health check, active storage mode, and live record counts.
-- `GET /api/students`, `POST /api/students`, `PUT /api/students`: Student Information System CRUD.
-- `GET /api/admissions`, `POST /api/admissions`, `PATCH /api/admissions`: Admissions pipeline & Kanban stage updates.
-- `GET /api/attendance`, `POST /api/attendance`: Class attendance marking & parent notifications.
-- `GET /api/gradebook`, `POST /api/gradebook`: Weighted score recalculations, locking, and department approval.
-- `GET /api/finance`, `POST /api/finance`: Tuition invoices, installment calculations, payment processing & reminders.
-- `GET /api/health`, `POST /api/health`: Nurse clinic visits and medical documentation.
-- `POST /api/safety`: Visitor registration, badge generation with QR codes, pickup authorization verification.
-- `GET /api/library`, `POST /api/library`: Search catalog, toggle book issue/return.
-- `GET /api/emergency`, `POST /api/emergency`, `PUT /api/emergency`: Broadcast emergency alerts across Push/SMS/Email/PA & issue all-clear.
-- `POST /api/copilot`: Natural-language AI queries against the live student database with synthesized reports.
+On Vercel, add these under *Project → Settings → Environment Variables* and redeploy.
+
+## What's inside (33 modules)
+
+Institution (campuses, departments, academic years, announcements), SIS with full profiles, real QR ID cards,
+CSV import/export, admissions Kanban with one-click enrollment, academic management (courses, homework, lesson plans),
+teacher & HR management (substitutions, certifications, leave approval, recruitment), attendance registers,
+weighted gradebook with lock/approve and report-card export, exams & question bank, clash-checked timetable,
+finance (invoices, payments, expenses, monthly chart, payment-plan calculator), transport fleet, library circulation,
+cafeteria, inventory, documents, health clinic log, visitor check-in with QR badges, pickup verification,
+drills/incidents, emergency alerts, messaging log, activities, college & career, predictive risk analytics,
+BI trends, a rule-based School Assistant, audit log, role matrix, integration registry and outbound webhooks.
+
+Derived metrics (attendance %, GPA, risk score) are computed in `lib/analytics.js` from attendance registers and
+gradebooks. When there is no data, the UI shows an empty state instead of a number.
+
+## API
+
+All endpoints are JSON and require a session when `ADMIN_PASSWORD` is set.
+
+```
+GET/POST/PUT/DELETE  /api/data/{collection}[?id=]     generic, validated CRUD (see lib/collections.js)
+GET                  /api/data/students?enrich=1       students with computed attendance/GPA/risk
+GET                  /api/data/activities              audit log (read-only)
+GET                  /api/dashboard                    aggregated metrics
+GET                  /api/status                       storage health + record counts
+GET/PUT              /api/settings                     institution settings
+POST                 /api/copilot                      {"query": "..."} rule-based assistant
+GET                  /api/qr?text=                     SVG QR code
+GET/POST/DELETE      /api/auth                         session status / sign in / sign out
+```
+
+## Removing the old sample data
+
+Earlier versions shipped a seed script with sample students. If your database still contains them:
+
+```bash
+npm run remove-demo-data            # dry run
+npm run remove-demo-data -- --apply # backs up to demo-data-backup-*.json, then removes
+```
+
+## Known limitations
+
+- One administrator sign-in; per-user accounts and role enforcement are not implemented yet (the role matrix documents policy).
+- Messages, reminders and emergency alerts are recorded and shown in the app; sending SMS/email/push requires connecting a provider.
+- Documents are a register (metadata + storage link); file uploads are not stored by the app.
+- The School Assistant and teaching tools are rule/template based; no external AI service is called.

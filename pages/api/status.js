@@ -1,40 +1,17 @@
-import { connectToDatabase, getFallbackStore } from '../../lib/mongodb';
-import Student from '../../models/Student';
-import Admission from '../../models/Admission';
-import Invoice from '../../models/Invoice';
+// Storage health and live record counts for every collection.
+import { COLLECTIONS } from '../../lib/collections';
+import { repo, isConnected, dbError } from '../../lib/db';
+import { withAuth } from '../../lib/auth';
 
-export default async function handler(req, res) {
-  try {
-    const { isConnected } = await connectToDatabase();
-    const store = getFallbackStore();
-
-    let studentCount = store.students.length;
-    let admissionCount = store.admissions.length;
-    let invoiceCount = store.invoices.length;
-
-    if (isConnected) {
-      studentCount = await Student.countDocuments();
-      admissionCount = await Admission.countDocuments();
-      invoiceCount = await Invoice.countDocuments();
-    }
-
-    res.status(200).json({
-      success: true,
-      mode: isConnected ? 'mongodb_atlas' : 'live_persistent_memory',
-      connected: isConnected,
-      counts: {
-        students: studentCount,
-        admissions: admissionCount,
-        invoices: invoiceCount,
-        books: store.books.length,
-        nurseVisits: store.nurseLogs.length,
-        visitors: store.visitors.length
-      },
-      message: isConnected
-        ? 'Connected to MongoDB Atlas in production mode.'
-        : 'Running in live reactive mode. When MONGODB_URI is provided, data automatically syncs with MongoDB Atlas.'
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-}
+export default withAuth(async (req, res) => {
+  const connected = await isConnected();
+  const counts = {};
+  await Promise.all(Object.keys(COLLECTIONS).map(async c => { counts[c] = await (await repo(c)).count(); }));
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    success: true, connected, mode: connected ? 'mongodb' : 'memory', counts,
+    error: connected ? null : dbError(),
+    message: connected ? 'Connected to MongoDB. All records are stored permanently.'
+      : 'MongoDB is not reachable. Records are kept in temporary server memory and will be lost when the server restarts.'
+  });
+});

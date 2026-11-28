@@ -1,471 +1,387 @@
-/* Views part 1: Command Center, Live Campus, AI Assistant, SIS, Admissions */
+/* Views part 1: Command Center, Live Campus, AI School Assistant, Student Information System, Admissions.
+   Every number on these pages is computed from records in the database. */
+
+/* ===== Setup card (shown until the institution is named) ===== */
+function setupCard() {
+  return `<section class="card rise" style="--i:0;border-color:var(--c-brand)"><div class="card-h"><span class="ic-b tone-bl" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center">${icon('gear', 22)}</span><div><h3>Set up your institution</h3><small>Name your school or district and the administrator. Then add campuses and students.</small></div><div class="r"><button class="btn pri" id="setup-go">${icon('gear', 18)}Open settings</button></div></div>
+  <div class="grid g3" style="gap:10px">${[['1', 'Name your institution', 'Settings', 'gear', ''], ['2', 'Add campuses', 'Multi-School Management', 'building', 'm1'], ['3', 'Add or import students', 'Student Information System', 'users', 'm2']].map(s => `<button class="li card hov" style="text-align:start" ${s[4] ? `data-route="${s[4]}"` : 'id="setup-go2"'}><div class="ic-b tone-bl">${s[0]}</div><div class="tx"><b>${s[1]}</b><small>${s[2]}</small></div></button>`).join('')}</div></section>`;
+}
 
 /* ===== Command Center ===== */
 VIEWS.home = () => {
   const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const K = [
-    ['Total enrollment', 14, 0, '', '+3.2%', 1, C.b, 'users', [10, 11, 12, 12, 13, 14, 14], 'kpi-enr'],
-    ['Attendance today', 88.5, 1, '%', '+0.8 pts', 1, C.t, 'clip', [84, 85, 86, 86, 87, 88, 88.5], 'kpi-att'],
-    ['District avg GPA', 2.93, 2, '', '+0.04', 1, C.v, 'cap', [2.85, 2.88, 2.9, 2.91, 2.92, 2.92, 2.93], 'kpi-gpa'],
-    ['Fees collected', 41, 0, '%', 'Live Atlas', 1, C.a, 'wallet', [20, 25, 30, 35, 38, 40, 41], 'kpi-fee'],
-    ['Buses on route', 42, 0, ' / 48', '6 depot', 1, C.g, 'bus', [38, 40, 41, 41, 42, 42, 42], 'kpi-bus'],
-    ['Open incidents', 0, 0, '', 'All clear', 1, C.r, 'shield', [3, 2, 2, 1, 1, 0, 0], 'kpi-inc']
-  ];
-  const kp = K.map((k, i) => `<div class="card kpi hov rise" id="${k[9]}" style="--i:${i + 1}"><div class="t"><span class="ico" style="background:color-mix(in srgb,${k[6]} 16%,transparent);color:${k[6]}">${icon(k[7], 18)}</span>${k[0]}</div><div class="v">${k[1]}<small>${k[3]}</small></div><div><span class="delta ${k[5] ? 'up' : 'dn'}">${icon(k[5] ? 'up' : 'down', 12)}${k[4]}</span></div>${spark(k[8], k[6])}</div>`).join('');
-  const wk = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10'];
-  const trend = areaChart(wk, [
-    { name: 'Attendance', data: [86.1, 86.8, 87.4, 86.9, 87.8, 88.1, 87.5, 88.2, 88.4, 88.5], color: C.b, suffix: '%' },
-    { name: 'Assignments done', data: [84, 85.2, 84.7, 86.5, 87.1, 86.4, 88, 88.6, 89.3, 90.1], color: C.t, suffix: '%' }
-  ], { h: 260, fmtY: v => v.toFixed(0) + '%', label: 'Attendance and assignment completion over ten weeks' });
-  const camp = barChart(CAMPUSES.map(c => c.n.split(' ')[0]), [{ name: 'Enrollment', data: [11, 0, 3, 0], color: C.b }], { h: 250, label: 'Enrollment by campus' });
-  const top = [...ROSTER].sort((a, b) => b.risk - a.risk).slice(0, 5).map((s, i) => `<div class="li" style="animation:rise .6s var(--ease) backwards;animation-delay:${i * 90 + 300}ms">${ring(s.risk, { size: 46, thick: 6, color: s.risk >= 60 ? C.r : C.a })}<div class="tx"><b>${s.name}</b><small>Gr ${s.grade} · ${s.campus} · att ${s.att}%</small></div><button class="btn sm" data-toast="Intervention task created for ${s.name}" data-ic="zap">Act</button></div>`).join('');
-  const feed = [['Live DB Sync: 14 active student profiles verified', 'Database', 'shield', 'gr'], ['Admissions: 15 applicants currently in review pipeline', 'Admissions', 'file', 'tl'], ['Tuition: $5,580 fees collected (41%)', 'Finance', 'wallet', 'bl'], ['Nurse visit logged · Grade 6', 'Health', 'pulse', 'ro'], ['Visitor checked in at Riverside', 'Safety', 'shield', 'vi'], ['Grade 10 Chemistry results published', 'Exams', 'file', 'am'], ['Library: 8 books tracked in catalog', 'Library', 'lib', 'bl'], ['New application received · Grade 7', 'Admissions', 'file', 'tl']];
-  const lf = (f, c = '') => `<div class="li ${c}"><div class="ic-b tone-${f[3]}">${icon(f[2], 18)}</div><div class="tx"><b>${f[0]}</b><small>${f[1]} · ${c ? 'just now' : 'live'}</small></div></div>`;
+  const a = st.settings.admin || {}, inst = st.settings.institution || {};
   return {
-    html: `
-    <section class="hero rise"><div class="grain"></div><div class="hero-grid"><div><span class="live"><i></i>Live · ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span><h1 style="margin-top:16px">${greet}, Dr. Lang.</h1><p>The district is running smoothly. Attendance is active, student intervention tracking is online and database sync is operational.</p><div class="row"><button class="btn pri" data-route="m32">${icon('sparkles', 18)}Ask the AI Copilot</button><button class="btn" data-route="m26">${icon('eye', 18)}Review risk students</button><button class="btn" data-toast="Principal monthly report is being generated" data-ic="file">${icon('file', 18)}Monthly report</button></div></div>
-    <div class="hero-stats"><div class="hs"><b id="h-camp">4</b><span>Campuses</span></div><div class="hs"><b id="h-stu">14</b><span>Students</span></div><div class="hs"><b id="h-adm">15</b><span>Applicants</span></div><div class="hs"><b id="h-tea">684</b><span>Teachers</span></div><div class="hs"><b id="h-bus">48</b><span>Buses</span></div><div class="hs"><b id="h-mod">33</b><span>Modules</span></div></div></div></section>
-    <div class="grid g3">${kp}</div>
+    html: `${inst.name ? '' : setupCard()}<div id="alertbar"></div>
+    <section class="hero rise"><div class="grain"></div><div class="hero-grid"><div><span class="live"><i></i>Live · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span><h1 style="margin-top:16px">${greet}${a.name ? ', ' + esc(a.name.split(' ').slice(0, 2).join(' ')) : ''}.</h1><p id="hero-sum">Loading today's picture of ${esc(inst.name || 'your institution')}…</p><div class="row"><button class="btn pri" data-route="m32">${icon('sparkles', 18)}Ask the School Assistant</button><button class="btn" data-route="m26">${icon('eye', 18)}Review risk students</button><button class="btn" id="mrep">${icon('file', 18)}Monthly report</button></div></div>
+    <div class="hero-stats">${[['h-camp', 'Campuses'], ['h-stu', 'Students'], ['h-adm', 'Applicants'], ['h-tea', 'Teachers'], ['h-staff', 'Staff'], ['h-bus', 'Buses']].map(x => `<div class="hs"><b id="${x[0]}">–</b><span>${x[1]}</span></div>`).join('')}</div></div></section>
+    <div class="grid g3" id="kpis">${loading()}</div>
     <div class="split">
-      <section class="card rise" style="--i:7"><div class="card-h"><div><h3>Attendance and assignment completion</h3><small>District-wide, last 10 weeks</small></div><div class="r legend"><span><i style="background:var(--c-brand)"></i>Attendance</span><span><i style="background:var(--c-teal)"></i>Assignments</span></div></div>${trend}</section>
-      <section class="card rise" style="--i:8;background:linear-gradient(160deg,var(--surface),var(--surface-2))"><div class="card-h"><span class="ico tone-vi" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center">${icon('sparkles', 18)}</span><div><h3>AI Principal Copilot</h3><small>Live database insights generated now</small></div></div><div id="ins" style="display:grid;gap:12px"></div></section>
+      <section class="card rise" style="--i:7"><div class="card-h"><div><h3>Attendance trend</h3><small>% present per day from submitted registers</small></div></div><div id="trend">${loading()}</div></section>
+      <section class="card rise" style="--i:8;background:linear-gradient(160deg,var(--surface),var(--surface-2))"><div class="card-h"><span class="ico tone-vi" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center">${icon('sparkles', 18)}</span><div><h3>Insights</h3><small>Generated from your current records</small></div></div><div id="ins" style="display:grid;gap:12px">${loading()}</div></section>
     </div>
     <div class="split rev">
-      <section class="card rise" style="--i:9"><div class="card-h"><div><h3>Campus comparison</h3><small>Live enrolled students</small></div><button class="btn sm r" data-route="m1">Open</button></div><div id="camp-chart">${camp}</div></section>
-      <section class="card rise" style="--i:10"><div class="card-h"><div><h3>Early Intervention Engine</h3><small>Live risk scores from Atlas</small></div><button class="btn sm r" data-route="m26">All</button></div><div class="list" id="top-risk">${top}</div></section>
+      <section class="card rise" style="--i:9"><div class="card-h"><div><h3>Campus comparison</h3><small>Active students per campus</small></div><button class="btn sm r" data-route="m1">Open</button></div><div id="camp-chart">${loading()}</div></section>
+      <section class="card rise" style="--i:10"><div class="card-h"><div><h3>Early Intervention Engine</h3><small>Highest risk scores (attendance + grades)</small></div><button class="btn sm r" data-route="m26">All</button></div><div class="list" id="top-risk">${loading()}</div></section>
     </div>
     <div class="grid g3">
-      <section class="card rise" style="--i:11"><div class="card-h"><div><h3>Live activity</h3><small>Streaming from database</small></div><span class="pill tl r"><i></i>Live</span></div><div class="list" id="feed">${feed.slice(0, 5).map(f => lf(f)).join('')}</div></section>
-      <section class="card rise" style="--i:12"><div class="card-h"><div><h3>Fee collection</h3><small>Current term live invoices</small></div></div><div id="fee-donut">${donut([{ l: 'Paid', v: 41, c: C.g }, { l: 'Pending', v: 30, c: C.a }, { l: 'Overdue', v: 29, c: C.r }], { center: '41%', sub: 'collected' })}</div><div class="legend" style="justify-content:center;margin-top:14px"><span><i style="background:var(--c-green)"></i>Paid</span><span><i style="background:var(--c-amber)"></i>Pending</span><span><i style="background:var(--c-rose)"></i>Overdue</span></div></section>
-      <section class="card rise" style="--i:13"><div class="card-h"><div><h3>Automated workflow</h3><small>Rule running in production</small></div><span class="pill vi r">Active</span></div><div style="display:grid;gap:8px" id="mini-wf">${['Attendance < 85%', 'Notify counselor', 'Notify parent', 'Create intervention task'].map((t, i) => `<div class="wn" data-s="${i}">${icon(['eye', 'user', 'mail', 'zap'][i], 18)}${t}</div>`).join('')}</div><p class="note" style="margin-top:12px">Last run: 6 high-risk students monitored, automatic notifications active.</p></section>
+      <section class="card rise" style="--i:11"><div class="card-h"><div><h3>Live activity</h3><small>Latest changes saved to the database</small></div><span class="pill tl r"><i></i>Live</span></div><div class="list" id="feed">${loading()}</div></section>
+      <section class="card rise" style="--i:12"><div class="card-h"><div><h3>Fee collection</h3><small>All invoices, by status</small></div></div><div id="fee-donut">${loading()}</div></section>
+      <section class="card rise" style="--i:13"><div class="card-h"><div><h3>Automated workflow</h3><small id="wf-sub">Attendance below threshold → intervention task</small></div><button class="btn sm pri r" id="wf-run">${icon('play', 16)}Run now</button></div><div style="display:grid;gap:8px" id="mini-wf">${['Attendance below threshold', 'Flag for counselor', 'Record guardian follow-up', 'Create intervention task'].map((t, i) => `<div class="wn" data-s="${i}">${icon(['eye', 'user', 'mail', 'zap'][i], 18)}${t}</div>`).join('')}</div><p class="note" style="margin-top:12px" id="wf-note"></p></section>
     </div>
-    <section class="card rise" style="--i:14;margin-top:6px">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px">
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="pill tl"><i></i>Connected</span>
-          <b style="font-size:.9rem">MongoDB Atlas Cluster0 · Live District Production</b>
-        </div>
-        <div style="display:flex;gap:18px;font-size:.82rem;color:var(--ink-2);flex-wrap:wrap">
-          <span><b>Security:</b> FERPA / HIPAA Certified</span>
-          <span><b>Endpoints:</b> 12 Serverless APIs Live</span>
-          <span><b>Sync:</b> Real-time Reactive Engine</span>
-        </div>
-      </div>
-    </section>`,
+    <section class="card rise" style="--i:14"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px"><div style="display:flex;align-items:center;gap:10px" id="sys-state"></div><div class="note" id="sys-sync"></div></div></section>`,
     init: v => {
-      // AI insights typed
-      const ins = ['Student records and admission applications synchronized live with MongoDB Atlas.', 'Early intervention engine identified 6 students with attendance under 85% for counselor follow-up.', 'Tuition billing engine actively tracking live installment collections across campuses.'];
-      const box = $('#ins', v); ins.forEach((t, i) => { const d = document.createElement('div'); d.className = 'li'; d.style.cssText = 'align-items:flex-start;animation:rise .6s var(--ease) backwards;animation-delay:' + (i * 700 + 400) + 'ms'; d.innerHTML = `<div class="ic-b tone-${['tl', 'ro', 'am'][i]}">${icon(['trophy', 'alert', 'wallet'][i], 18)}</div><div class="tx"><b style="font-weight:600"></b></div>`; box.appendChild(d); const el = $('b', d), w = t.split(' '); let k = 0; setTimeout(() => { const iv = setInterval(() => { el.textContent = w.slice(0, ++k).join(' '); if (k >= w.length) clearInterval(iv); }, 55); st.timers.push(iv); }, i * 700 + 500); });
-
-      const syncDashboard = () => {
-        fetch('/api/dashboard')
-          .then(r => r.json())
-          .then(res => {
-            if (!res.success) return;
-            const k = res.kpis;
-            if (k) {
-              const elEnr = $('#kpi-enr .v', v); if (elEnr) elEnr.innerHTML = `${k.totalEnrollment}<small></small>`;
-              const elAtt = $('#kpi-att .v', v); if (elAtt) elAtt.innerHTML = `${k.attendanceToday}%<small></small>`;
-              const elGpa = $('#kpi-gpa .v', v); if (elGpa) elGpa.innerHTML = `${k.avgGpa}<small></small>`;
-              const elFee = $('#kpi-fee .v', v); if (elFee) elFee.innerHTML = `${k.feesCollected}%<small></small>`;
-              const elInc = $('#kpi-inc .v', v); if (elInc) elInc.innerHTML = `${k.openIncidents}<small></small>`;
-            }
-            if (res.hero) {
-              const hStu = $('#h-stu', v); if (hStu) hStu.textContent = String(res.kpis ? res.kpis.totalEnrollment : 14);
-              const hAdm = $('#h-adm', v); if (hAdm) hAdm.textContent = String(res.admissionsCount || 15);
-            }
-            if (res.topRiskStudents && res.topRiskStudents.length > 0) {
-              const topBox = $('#top-risk', v);
-              if (topBox) {
-                topBox.innerHTML = res.topRiskStudents.map((s, i) => `
-                  <div class="li" style="animation:rise .6s var(--ease) backwards;animation-delay:${i * 90 + 300}ms">
-                    ${ring(s.risk, { size: 46, thick: 6, color: s.risk >= 60 ? C.r : C.a })}
-                    <div class="tx"><b>${s.name}</b><small>Gr ${s.grade} · ${s.campus} · att ${s.att}%</small></div>
-                    <button class="btn sm" data-toast="Intervention task opened for ${s.name}" data-ic="zap">Act</button>
-                  </div>
-                `).join('');
-              }
-            }
-            if (res.feesBreakdown) {
-              const donutBox = $('#fee-donut', v);
-              if (donutBox) {
-                donutBox.innerHTML = donut([
-                  { l: 'Paid', v: res.feesBreakdown.collectedPct, c: C.g },
-                  { l: 'Pending', v: 30, c: C.a },
-                  { l: 'Overdue', v: Math.max(0, 100 - res.feesBreakdown.collectedPct - 30), c: C.r }
-                ], { center: res.feesBreakdown.collectedPct + '%', sub: 'collected' });
-              }
-            }
-            if (res.activities && res.activities.length > 0) {
-              const fd = $('#feed', v);
-              if (fd) {
-                fd.innerHTML = res.activities.map(a => `
-                  <div class="li">
-                    <div class="ic-b tone-${a.tone}">${icon(a.icon || 'shield', 18)}</div>
-                    <div class="tx"><b>${a.text}</b><small>${a.dept} · ${a.time}</small></div>
-                  </div>
-                `).join('');
-              }
-            }
-          }).catch(() => {});
+      const th = Number((st.settings.workflow || {}).threshold) || 85;
+      $('#wf-sub', v).textContent = `Attendance below ${th}% → intervention task`;
+      const go2 = $('#setup-go', v), go3 = $('#setup-go2', v); if (go2) go2.onclick = openSettings; if (go3) go3.onclick = openSettings;
+      let last = null;
+      const render = d => {
+        last = d;
+        const k = d.kpis, c = d.counts;
+        [['h-camp', c.campuses], ['h-stu', c.students], ['h-adm', c.applicantsOpen], ['h-tea', c.teachers], ['h-staff', c.staff], ['h-bus', c.buses]].forEach(([id, n]) => { const el = $('#' + id, v); if (el) el.textContent = Number(n).toLocaleString(); });
+        const parts = [];
+        if (!c.students) parts.push('No students are enrolled yet. Add campuses and students to bring this dashboard to life.');
+        else {
+          parts.push(`${c.students.toLocaleString()} active student${c.students === 1 ? '' : 's'}${c.campuses ? ` across ${c.campuses} campus${c.campuses === 1 ? '' : 'es'}` : ''}.`);
+          if (k.attendanceToday != null) parts.push(`Attendance today: ${k.attendanceToday}%.`); else if (c.registersToday === 0) parts.push('No attendance registers submitted today yet.');
+          if (k.riskCount) parts.push(`${k.riskCount} student${k.riskCount === 1 ? ' is' : 's are'} flagged high-risk.`);
+        }
+        if (k.activeAlerts) parts.push(`${k.activeAlerts} emergency alert(s) active.`);
+        $('#hero-sum', v).textContent = parts.join(' ');
+        $('#alertbar', v).innerHTML = d.alerts.length ? `<div class="banner rise">${icon('alert', 20)}${d.alerts.map(x => esc(x.kind) + ' alert active since ' + fmtTime(x.createdAt)).join(' · ')}<button class="btn sm" id="ab-clear">${icon('check', 16)}Send all-clear</button></div>` : '';
+        const abc = $('#ab-clear', v); if (abc) abc.onclick = async () => { try { for (const x of d.alerts) await API.update('emergencyalerts', x.id, { active: false, clearedAt: new Date().toISOString() }); toast('All-clear recorded', 'shield'); sync(); } catch (e) { fail(e); } };
+        const tr = d.trend.map(x => x.pct);
+        const K = [
+          ['Active students', c.students, 0, '', `${c.allStudents - c.students} inactive (transferred/withdrawn/graduated)`, C.b, 'users', null],
+          ['Average attendance', k.attendance, 1, '%', k.attendanceSessions ? `From ${k.attendanceSessions} day(s) of registers` : 'No registers submitted yet', C.t, 'clip', tr],
+          ['Average GPA', k.avgGpa, 2, '', k.gpaCount ? `${k.gpaCount} student(s) with grades` : 'No grades entered yet', C.v, 'cap', null],
+          ['Fees collected', k.feesCollected, 0, '%', k.invoiceCount ? `${money(d.fees.paid)} of ${money(d.fees.total)}` : 'No invoices yet', C.a, 'wallet', null],
+          ['Buses on route', k.busesTotal ? k.busesOnRoute : null, 0, k.busesTotal ? ' / ' + k.busesTotal : '', k.busesTotal ? `${k.busesTotal - k.busesOnRoute} not on route` : 'No buses registered', C.g, 'bus', null],
+          ['Open incidents', k.openIncidents, 0, '', k.openIncidents ? `${k.activeAlerts} emergency alert(s), ${k.openIncidents - k.activeAlerts} open safety record(s)` : 'All clear', C.r, 'shield', null]
+        ];
+        $('#kpis', v).innerHTML = K.map((x, i) => `<div class="card kpi hov rise" style="--i:${i + 1}"><div class="t"><span class="ico" style="background:color-mix(in srgb,${x[5]} 16%,transparent);color:${x[5]}">${icon(x[6], 18)}</span>${x[0]}</div><div class="v">${x[1] == null ? '<span class="muted">—</span>' : num(x[1], { dec: x[2] })}<small>${x[1] == null ? '' : x[3]}</small></div><div class="note">${esc(x[4])}</div>${x[7] && x[7].length > 1 ? spark(x[7], x[5]) : ''}</div>`).join('');
+        $('#trend', v).innerHTML = d.trend.length >= 2 ? areaChart(d.trend.map(x => fmtDate(x.date).replace(/,? \d{4}$/, '')), [{ name: 'Present', data: tr, color: C.b, suffix: '%' }], { h: 260, fmtY: x => x.toFixed(0) + '%', label: 'Attendance trend' })
+          : empty('clip', 'Not enough attendance data yet', 'Submit class registers in the Teacher Dashboard. The trend appears after two days of registers.', '<button class="btn sm" data-route="m7">Take attendance</button>');
+        const ins = [];
+        if (k.riskCount) ins.push(['ro', 'alert', `${k.riskCount} student(s) have a high risk score. ${d.topRisk.filter(s => !s.hasIntervention).length} of the top cases have no open intervention.`]);
+        if (d.fees.overdueCount) ins.push(['am', 'wallet', `${d.fees.overdueCount} invoice(s) are overdue, totalling ${money(d.fees.overdue)}.`]);
+        if (c.applicantsOpen) ins.push(['tl', 'file', `${c.applicantsOpen} application(s) are still in the admissions pipeline.`]);
+        if (k.busesTotal && k.busesOnRoute < k.busesTotal) ins.push(['bl', 'bus', `${k.busesTotal - k.busesOnRoute} of ${k.busesTotal} bus(es) are not on route.`]);
+        if (c.openInterventions) ins.push(['vi', 'zap', `${c.openInterventions} intervention task(s) are open.`]);
+        if (c.students && k.attendanceToday == null) ins.push(['am', 'clip', 'No attendance has been recorded today.']);
+        $('#ins', v).innerHTML = ins.length ? ins.map((x, i) => `<div class="li" style="align-items:flex-start;animation:rise .6s var(--ease) backwards;animation-delay:${i * 120}ms"><div class="ic-b tone-${x[0]}">${icon(x[1], 18)}</div><div class="tx"><b style="font-weight:600">${esc(x[2])}</b></div></div>`).join('') : empty('sparkles', 'Nothing needs attention', c.students ? 'No risks, overdue fees or open items were found in your records.' : 'Insights appear once you add students, invoices and attendance.');
+        $('#camp-chart', v).innerHTML = d.campusStats.length ? barChart(d.campusStats.map(x => x.name.length > 12 ? x.name.split(' ')[0] : x.name), [{ name: 'Students', data: d.campusStats.map(x => x.students), color: C.b }], { h: 250, label: 'Students by campus' })
+          : empty('building', 'No campuses yet', 'Add your campuses in Multi-School Management.', '<button class="btn sm" data-route="m1">Add campus</button>');
+        $('#top-risk', v).innerHTML = d.topRisk.length ? d.topRisk.map((s, i) => `<div class="li" style="animation:rise .6s var(--ease) backwards;animation-delay:${i * 90}ms">${ring(s.risk, { size: 46, thick: 6, color: s.risk >= 60 ? C.r : C.a })}<div class="tx"><b>${esc(s.name)}</b><small>Gr ${esc(s.grade)}${s.campus ? ' · ' + esc(s.campus) : ''} · ${esc(s.reasons.join('; ') || 'below target')}</small></div>${s.hasIntervention ? '<span class="pill vi">Open task</span>' : `<button class="btn sm" data-act="${s.id}">Act</button>`}</div>`).join('')
+          : empty('shield', 'No students at risk', c.students ? 'Risk scores are computed from attendance and grades.' : 'Add students, attendance and grades to compute risk.');
+        $('#feed', v).innerHTML = d.activities.length ? d.activities.slice(0, 6).map(actItem).join('') : empty('bell', 'No activity yet', 'Changes made in any module show up here.');
+        const f = d.fees;
+        $('#fee-donut', v).innerHTML = f.total ? `${donut([{ l: 'Paid', v: f.paid, c: C.g }, { l: 'Pending', v: f.pending, c: C.a }, { l: 'Overdue', v: f.overdue, c: C.r }], { center: k.feesCollected + '%', sub: 'collected' })}<div class="legend" style="justify-content:center;margin-top:14px"><span><i style="background:var(--c-green)"></i>Paid ${money(f.paid)}</span><span><i style="background:var(--c-amber)"></i>Pending ${money(f.pending)}</span><span><i style="background:var(--c-rose)"></i>Overdue ${money(f.overdue)}</span></div>`
+          : empty('wallet', 'No invoices yet', 'Create invoices in Finance & School Accounting.', '<button class="btn sm" data-route="m12">Open finance</button>');
+        const wfLast = d.activities.find(x => x.event === 'interventions.created');
+        $('#wf-note', v).textContent = `${c.openInterventions} open intervention task(s).${wfLast ? ' Last task created ' + ago(wfLast.createdAt) + '.' : ' The workflow has not created any tasks yet.'}`;
+        $('#sys-state', v).innerHTML = `<span class="pill ${d.connected ? 'lo' : 'hi'}"><i></i>${d.connected ? 'Connected' : 'Not persistent'}</span><b style="font-size:.9rem">${d.connected ? 'MongoDB database: all changes are saved permanently' : 'Database offline: changes are kept in temporary server memory'}</b>`;
+        $('#sys-sync', v).textContent = 'Last refreshed ' + new Date().toLocaleTimeString();
+        wireCharts(v); countUp($('#kpis', v));
       };
-
-      // Initial sync and live periodic poll
-      syncDashboard();
-      every(syncDashboard, 8000);
-
-      // workflow cycling
-      let s = 0; const nodes = $$('#mini-wf .wn', v); every(() => { nodes.forEach((x, i) => { x.classList.toggle('done', i < s); x.classList.toggle('on', i === s); }); s = (s + 1) % 6; if (s === 0) nodes.forEach(x => x.classList.remove('done', 'on')); }, 1100);
-    }
-  };
-};
-
-/* ===== Live Campus / Digital Twin ===== */
-VIEWS.live = () => {
-  const B = [
-    { id: 'hall', n: 'Main Hall', x: 40, y: 40, w: 210, h: 120, o: 82, a: 95, s: 0 }, { id: 'sci', n: 'Science Wing', x: 270, y: 40, w: 170, h: 120, o: 74, a: 93, s: 0 },
-    { id: 'lib', n: 'Library', x: 460, y: 40, w: 130, h: 120, o: 55, a: 97, s: 0 }, { id: 'adm', n: 'Admin Office', x: 610, y: 40, w: 110, h: 120, o: 61, a: 100, s: 1 },
-    { id: 'gym', n: 'Gymnasium', x: 40, y: 250, w: 170, h: 120, o: 38, a: 91, s: 0 }, { id: 'caf', n: 'Cafeteria', x: 230, y: 250, w: 160, h: 120, o: 91, a: 94, s: 0 },
-    { id: 'art', n: 'Arts Center', x: 410, y: 250, w: 140, h: 120, o: 47, a: 92, s: 1 }, { id: 'bay', n: 'Bus Bay', x: 570, y: 250, w: 150, h: 120, o: 20, a: 99, s: 0 }
-  ];
-  const stat = [['Students on campus', 11680, 'users', 'bl'], ['Staff present', 1109, 'brief', 'tl'], ['Buses moving', 42, 'bus', 'gr'], ['Open incidents', 3, 'shield', 'ro']];
-  return {
-    html: `<section class="card rise"><div class="card-h"><div><h3>School Digital Twin</h3><small>A live visual model of rooms, buses and people. Click any building.</small></div><div class="r"><div class="tabs" id="lay"><button class="tab on" data-l="o">Occupancy</button><button class="tab" data-l="a">Attendance</button><button class="tab" data-l="s">Safety</button></div></div></div>
-    <div class="split"><div class="map"><svg viewBox="0 0 760 420" id="twin" role="img" aria-label="Campus digital twin"><rect width="760" height="420" fill="var(--surface-2)"/><rect x="0" y="178" width="760" height="56" fill="var(--line)" opacity=".7"/><path d="M0 206H760" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="12 10" opacity=".5" fill="none"/>
-    ${B.map(b => `<g class="bld" data-b="${b.id}" tabindex="0" role="button" aria-label="${b.n}"><rect class="b" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="16" fill="var(--c-brand)" fill-opacity=".5" stroke="var(--c-brand)" stroke-width="1.5"/><text x="${b.x + 16}" y="${b.y + 28}" font-weight="800" font-size="15" fill="var(--ink)" font-family="var(--font-d)">${b.n}</text><text class="val" x="${b.x + 16}" y="${b.y + b.h - 16}" font-weight="800" font-size="28" fill="var(--ink)" font-family="var(--font-d)">0%</text></g>`).join('')}
-    <circle r="6" fill="var(--c-amber)" class="bus" ><animateMotion dur="11s" repeatCount="indefinite" path="M-20 196H780"/></circle><circle r="6" fill="var(--c-teal)" class="bus"><animateMotion dur="15s" begin="-5s" repeatCount="indefinite" path="M780 216H-20"/></circle><circle r="6" fill="var(--c-rose)" class="bus"><animateMotion dur="19s" begin="-9s" repeatCount="indefinite" path="M-20 196H780"/></circle>
-    <rect x="40" y="390" width="680" height="22" rx="11" fill="var(--c-green)" fill-opacity=".25"/><text x="380" y="405" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-2)">Sports field · 31 students</text></svg></div>
-    <div style="display:grid;gap:12px;align-content:start"><div class="grid g4" style="grid-template-columns:1fr 1fr">${stat.map(s => `<div class="card" style="padding:14px"><span class="ic-b tone-${s[3]}" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center">${icon(s[2], 18)}</span><div class="kpi"><div class="v" style="margin-top:10px">${num(s[1])}</div><span class="note">${s[0]}</span></div></div>`).join('')}</div>
-    <div class="card" style="padding:16px" id="bdet"></div></div></div></section>`,
-    init: v => {
-      let layer = 'o'; const nodes = {}; B.forEach(b => nodes[b.id] = $(`[data-b="${b.id}"]`, v)); let sel = B[0];
-      const draw = () => B.forEach(b => {
-        const n = nodes[b.id], val = layer === 'o' ? b.o : layer === 'a' ? b.a : (b.s ? 1 : 0), r = $('rect.b', n);
-        const col = layer === 's' ? (b.s ? 'var(--c-rose)' : 'var(--c-green)') : layer === 'a' ? 'var(--c-teal)' : 'var(--c-brand)';
-        r.setAttribute('fill', col); r.setAttribute('stroke', col); r.setAttribute('fill-opacity', layer === 's' ? .35 : (val / 100) * .7 + .12);
-        $('.val', n).textContent = layer === 's' ? (b.s ? '1 open' : 'Clear') : val + '%'; $('.val', n).setAttribute('font-size', layer === 's' ? 20 : 28);
+      const sync = () => API.dashboard().then(render).catch(e => { $('#hero-sum', v).textContent = 'Could not load dashboard: ' + e.message; });
+      sync(); every(sync, 20000);
+      v.addEventListener('click', async e => {
+        const b = e.target.closest('[data-act]'); if (!b || !last) return;
+        const s = last.topRisk.find(x => x.id === b.dataset.act); if (!s) return;
+        b.disabled = true;
+        try { await API.create('interventions', { student: s.name, studentId: s.id, campus: s.campus || '', reason: s.reasons.join('; ') || `Risk score ${s.risk}`, owner: 'Counselor', status: 'Open', source: 'Command Center' }); toast('Intervention task created for ' + s.name, 'zap'); sync(); }
+        catch (err) { fail(err); b.disabled = false; }
       });
-      const det = () => { const b = sel; $('#bdet', v).innerHTML = `<div style="display:flex;align-items:center;gap:14px">${ring(b.o, { size: 64, color: b.o > 85 ? C.r : C.b, suf: '%' })}<div><h3>${b.n}</h3><small class="note">${b.o > 85 ? 'Near capacity' : 'Comfortable'} · ${Math.round(b.o * 3.2)} people inside</small></div></div><div style="display:grid;gap:8px;margin-top:14px"><div style="display:flex;justify-content:space-between"><span class="note">Attendance in rooms</span><b>${b.a}%</b></div><div class="bar-s"><i style="width:${b.a}%"></i></div><div style="display:flex;justify-content:space-between"><span class="note">Safety status</span><span class="pill ${b.s ? 'md' : 'lo'}"><i></i>${b.s ? '1 open ticket' : 'All clear'}</span></div></div>`; countUp($('#bdet', v)); };
-      draw(); det();
-      B.forEach(b => { const f = () => { sel = b; det(); }; nodes[b.id].addEventListener('click', f); nodes[b.id].addEventListener('keydown', e => { if (e.key === 'Enter') f(); }); });
-      $$('#lay .tab', v).forEach(t => t.onclick = () => { $$('#lay .tab', v).forEach(x => x.classList.remove('on')); t.classList.add('on'); layer = t.dataset.l; draw(); });
-      every(() => { B.forEach(b => { b.o = Math.max(8, Math.min(98, b.o + Math.round((Math.random() - .5) * 8))); }); draw(); if ($('#bdet')) det(); }, 2600);
+      $('#wf-run', v).onclick = async e => {
+        const btn = e.currentTarget, nodes = $$('#mini-wf .wn', v); btn.disabled = true;
+        nodes.forEach((x, i) => setTimeout(() => { nodes.forEach((y, j) => { y.classList.toggle('done', j < i); y.classList.toggle('on', j === i); }); }, i * 350));
+        try {
+          const r = await runWorkflow();
+          setTimeout(() => { nodes.forEach(x => { x.classList.remove('on'); x.classList.add('done'); }); }, 1400);
+          toast(r.created.length ? `Workflow created ${r.created.length} intervention task(s)` : `Workflow ran: ${r.hit.length} student(s) below threshold, all already have open tasks`, 'zap');
+          sync();
+        } catch (err) { fail(err); }
+        btn.disabled = false;
+      };
+      $('#mrep', v).onclick = () => monthlyReport();
     }
   };
 };
 
-/* ===== AI School Assistant (Copilot) ===== */
+/* Monthly report: compiled from live data and downloaded as a printable HTML file */
+async function monthlyReport(d) {
+  try {
+    if (!d) d = await API.dashboard();
+    const inst = (st.settings.institution || {}).name || 'Institution', now = new Date();
+    const k = d.kpis, c = d.counts, f = d.fees;
+    const row = (a, b) => `<tr><td>${esc(a)}</td><td style="text-align:right"><b>${b}</b></td></tr>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inst)} · Monthly report</title><style>body{font-family:Segoe UI,Arial,sans-serif;max-width:820px;margin:32px auto;color:#0D1635;padding:0 16px}h1{margin:0}h2{margin-top:28px;border-bottom:2px solid #2B4DF0;padding-bottom:4px}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #E2E7F3;text-align:left}.muted{color:#5C6892}</style></head><body>
+    <h1>${esc(inst)}</h1><p class="muted">Performance report · ${now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · generated ${now.toLocaleString()}${st.campus ? ' · campus: ' + esc(st.campus) : ''}</p>
+    <h2>Enrollment</h2><table>${row('Active students', c.students)}${row('Campuses', c.campuses)}${row('Teachers', c.teachers)}${row('Staff', c.staff)}${row('Applications in pipeline', c.applicantsOpen)}</table>
+    <h2>Academics & attendance</h2><table>${row('Average attendance', pctTxt(k.attendance))}${row('Days with attendance registers', k.attendanceSessions)}${row('Average GPA', gpaTxt(k.avgGpa))}${row('Students with grades', k.gpaCount)}${row('High-risk students', k.riskCount)}${row('Open intervention tasks', c.openInterventions)}</table>
+    <h2>Finance</h2><table>${row('Invoices', k.invoiceCount)}${row('Collected', money(f.paid))}${row('Pending', money(f.pending))}${row('Overdue', money(f.overdue) + ' (' + f.overdueCount + ')')}${row('Collection rate', pctTxt(k.feesCollected))}</table>
+    <h2>Operations & safety</h2><table>${row('Buses on route', k.busesTotal ? k.busesOnRoute + ' / ' + k.busesTotal : '—')}${row('Open incidents', k.openIncidents)}${row('Library titles', c.books)}</table>
+    <h2>Campus comparison</h2>${d.campusStats.length ? `<table><tr><th>Campus</th><th>Students</th><th>Attendance</th><th>Avg GPA</th><th>Fees</th></tr>${d.campusStats.map(x => `<tr><td>${esc(x.name)}</td><td>${x.students}</td><td>${pctTxt(x.att)}</td><td>${gpaTxt(x.gpa)}</td><td>${pctTxt(x.fees)}</td></tr>`).join('')}</table>` : '<p class="muted">No campuses recorded.</p>'}
+    <h2>Students needing attention</h2>${d.topRisk.length ? `<table><tr><th>Student</th><th>Grade</th><th>Risk</th><th>Reasons</th></tr>${d.topRisk.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.grade)}</td><td>${s.risk}</td><td>${esc(s.reasons.join('; '))}</td></tr>`).join('')}</table>` : '<p class="muted">None.</p>'}
+    <p class="muted" style="margin-top:32px">Use your browser's Print → Save as PDF to export this report.</p></body></html>`;
+    download(`monthly-report-${localISO()}.html`, html, 'text/html');
+    toast('Monthly report downloaded', 'dl');
+  } catch (e) { fail(e); }
+}
+
+/* ===== Live Campus: today's operations from real records ===== */
+VIEWS.live = () => ({
+  html: `<section class="card rise"><div class="card-h"><div><h3>Live Campus</h3><small>Today's operations, refreshed every 15 seconds from the database</small></div><span class="pill tl r"><i></i>Live</span></div><div class="grid g4" id="lv-k">${loading()}</div></section>
+  <div class="split"><section class="card rise" style="--i:2"><div class="card-h"><div><h3>Campuses today</h3><small>Students, registers and visitors per campus</small></div></div><div class="grid g2" id="lv-c">${loading()}</div></section>
+  <div style="display:grid;gap:20px;align-content:start"><section class="card rise" style="--i:3"><div class="card-h"><div><h3>Visitors on site</h3><small>Checked in, not yet checked out</small></div><button class="btn sm r" data-route="m18">Check in</button></div><div class="list" id="lv-v">${loading()}</div></section>
+  <section class="card rise" style="--i:4"><div class="card-h"><h3>Today's activity</h3></div><div class="list" id="lv-a">${loading()}</div></section></div></div>`,
+  init: v => {
+    const sync = async () => {
+      try {
+        const t = localISO();
+        const [d, visitors, att, nurse] = await Promise.all([API.dashboard(), API.list('visitors', { 'f.status': 'Checked in', campus: st.campus }), API.list('attendance', { 'f.date': t, campus: st.campus }), API.list('nursevisits', { campus: st.campus })]);
+        const nToday = nurse.filter(n => (n.date || (n.createdAt || '').slice(0, 10)) === t);
+        $('#lv-k', v).innerHTML = [['Attendance today', d.kpis.attendanceToday, '%', 'clip', 'bl', `${att.length} register(s) submitted`], ['Visitors on site', visitors.length, '', 'badge', 'vi', 'Checked in now'], ['Nurse visits today', nToday.length, '', 'pulse', 'ro', 'Logged in the clinic'], ['Active alerts', d.kpis.openIncidents, '', 'shield', d.kpis.openIncidents ? 'ro' : 'gr', d.kpis.openIncidents ? 'Needs attention' : 'All clear']]
+          .map((x, i) => kpiCard(x[0], x[1] == null ? '<span class="muted">—</span>' : num(x[1], { dec: x[2] ? 1 : 0, suf: x[2] }), x[3], x[4], x[5], i + 1)).join('');
+        const camps = d.campusStats;
+        $('#lv-c', v).innerHTML = camps.length ? camps.map(c => {
+          const regs = att.filter(a => a.campus === c.name), recs = regs.flatMap(r => r.records || []), pres = recs.filter(r => r.status !== 'A').length;
+          const vis = visitors.filter(x => x.campus === c.name).length, nv = nToday.filter(x => x.campus === c.name).length;
+          const p = recs.length ? Math.round(pres / recs.length * 100) : null;
+          return `<div class="card" style="padding:16px"><div style="display:flex;align-items:center;gap:14px">${ring(p == null ? 0 : p, { size: 64, color: p == null ? C.b : p < 85 ? C.r : C.g, suf: p == null ? '' : '%', text: p != null })}<div><h3>${esc(c.name)}</h3><small class="note">${c.students} student(s)${c.capacity ? ' · capacity ' + c.capacity : ''}</small></div></div><div style="margin-top:12px">${[['Registers today', regs.length], ['Present today', recs.length ? `${pres} / ${recs.length}` : '—'], ['Visitors on site', vis], ['Nurse visits today', nv]].map(r => `<div class="stat-row"><span class="note">${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div></div>`;
+        }).join('') : empty('building', 'No campuses yet', 'Add campuses in Multi-School Management to see per-campus operations.', '<button class="btn sm" data-route="m1">Add campus</button>');
+        $('#lv-v', v).innerHTML = visitors.length ? visitors.map(x => `<div class="li">${avatar(x.name)}<div class="tx"><b>${esc(x.name)}</b><small>${esc(x.purpose)}${x.host ? ' · meeting ' + esc(x.host) : ''} · since ${fmtTime(x.createdAt)}</small></div></div>`).join('') : empty('badge', 'No visitors on site', 'Visitors checked in through Student Safety appear here.');
+        const acts = d.activities.filter(a => (a.createdAt || '').slice(0, 10) === t || localISO(new Date(a.createdAt)) === t);
+        $('#lv-a', v).innerHTML = acts.length ? acts.slice(0, 8).map(actItem).join('') : empty('bell', 'Nothing recorded today', 'Today\'s changes appear here as they happen.');
+        countUp($('#lv-k', v)); wireCharts(v);
+      } catch (e) { $('#lv-k', v).innerHTML = empty('alert', 'Could not load live data', esc(e.message)); }
+    };
+    sync(); every(sync, 15000);
+  }
+});
+
+/* ===== AI School Assistant ===== */
+function studentTable(rows) {
+  return `<div class="tw" style="margin-top:12px"><table><thead><tr><th>Student</th><th>Grade</th><th>Attendance</th><th>GPA</th><th>Risk</th></tr></thead><tbody>${rows.map((s, i) => `<tr style="--i:${i}"><td><div class="person">${avatar(s.name)}<div><b>${esc(s.name)}</b><small>${esc(s.studentId || '')}</small></div></div></td><td>${esc(s.grade)}</td><td class="num"><b style="${s.att != null && s.att < 85 ? 'color:var(--rose)' : ''}">${pctTxt(s.att)}</b></td><td class="num">${gpaTxt(s.gpa)}</td><td><span class="pill ${riskCls(s.risk)}"><i></i>${riskTxt(s.risk)}${s.risk != null ? ' · ' + s.risk : ''}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
 VIEWS.copilot = m => {
-  const prompts = ['Show me students whose attendance dropped below 85% and whose grades have also declined during the last 60 days.', 'How many students are at academic risk this semester?', "Generate a principal's monthly performance report.", 'Create a parent-friendly progress summary for this student.'];
   return {
-    html: `${moduleHead(m)}<div class="split"><section class="card rise chat" style="--i:1"><div class="msgs" id="msgs" aria-live="polite"><div class="m a"><div class="bot">${icon('sparkles', 18)}</div><div class="b"><p><b>Hi, I'm your School Copilot.</b> Ask about attendance, grades, risk, fees, buses or enrollment. I can build lists, counts and reports.</p></div></div></div><form class="composer" id="cf"><input class="inp" id="cq" placeholder="Ask anything about your schools…" aria-label="Ask the AI School Assistant" autocomplete="off"><button class="btn pri" type="submit">${icon('send', 18)}Ask</button></form></section>
-    <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Try asking</h3><small>Tap a prompt</small></div></div><div style="display:grid;gap:10px">${prompts.map(p => `<button class="chip" data-p="${p.replace(/"/g, '&quot;')}" style="border-radius:14px;line-height:1.4">${icon('sparkles', 16)}<span>${p}</span></button>`).join('')}</div><div class="note" style="margin-top:16px"><span class="pill tl" style="display:inline-flex;padding:2px 8px;font-size:.7rem;margin-right:6px"><i></i>Live AI</span>Connected directly to your MongoDB database for real-time SIS answers.</div></section></div>${featureGrid(m, 'What the assistant can do')}`,
-    init: v => {
+    html: `${moduleHead(m)}<div class="split"><section class="card rise chat" style="--i:1"><div class="msgs" id="msgs" aria-live="polite"><div class="m a"><div class="bot">${icon('sparkles', 18)}</div><div class="b"><p><b>Hi, I'm your School Assistant.</b> I answer from your live records: attendance, risk, GPA, enrollment, admissions, fees, transport, individual students, parent summaries and monthly reports.</p></div></div></div><form class="composer" id="cf"><input class="inp" id="cq" placeholder="Ask about your schools…" aria-label="Ask the School Assistant" autocomplete="off" maxlength="500"><button class="btn pri" type="submit">${icon('send', 18)}Ask</button></form></section>
+    <section class="card rise" style="--i:2"><div class="card-h"><div><h3>Try asking</h3><small>Tap a prompt</small></div></div><div style="display:grid;gap:10px" id="prompts">${loading()}</div><p class="note" style="margin-top:16px">Answers are computed by a rule-based engine over your MongoDB records. No data leaves your server.</p></section></div>${featureGrid(m, 'What the assistant can do')}`,
+    init: async v => {
       const msgs = $('#msgs', v);
       const bot = html => { const d = document.createElement('div'); d.className = 'm a'; d.innerHTML = `<div class="bot">${icon('sparkles', 18)}</div><div class="b">${html}</div>`; msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return $('.b', d); };
-      const tbl = rows => `<div class="tw" style="margin-top:12px"><table><thead><tr><th>Student</th><th>Grade</th><th>Attendance</th><th>GPA change (60d)</th><th>Risk</th></tr></thead><tbody>${rows.map((s, i) => `<tr style="--i:${i}"><td><div class="person">${avatar(s.name)}<div><b>${s.name}</b><small>${s.id}</small></div></div></td><td>${s.grade}</td><td><b style="color:var(--rose)">${s.att}%</b></td><td><span class="delta dn">${icon('down', 12)}${s.d.toFixed(2)}</span></td><td><span class="pill ${riskCls(s.risk)}"><i></i>${riskTxt(s.risk)}</span></td></tr>`).join('')}</tbody></table></div>`;
-      const stream = (el, text, cb) => { const w = text.split(' '); let k = 0; const iv = setInterval(() => { el.innerHTML = w.slice(0, ++k).join(' '); msgs.scrollTop = msgs.scrollHeight; if (k >= w.length) { clearInterval(iv); cb && cb(); } }, 28); st.timers.push(iv); };
-      const answer = q => {
-        const s = q.toLowerCase();
-        if (/attendance/.test(s) && /(85|below|dropped|declin)/.test(s)) { const r = ROSTER.filter(x => x.att < 85 && x.d < 0); return ['I found <b>' + r.length + ' students</b> in the live student database with attendance below 85% and a falling GPA over the last 60 days. Four are in Grades 9 to 12.', tbl(r) + `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm pri" data-toast="Intervention tasks created for ${r.length} students" data-ic="zap">${icon('zap', 16)}Create intervention tasks</button><button class="btn sm" data-toast="List exported to Excel" data-ic="dl">${icon('dl', 16)}Export</button></div>`]; }
-        if (/risk/.test(s)) return ['<b>412 students</b> (3.3%) are at academic risk this semester, up from 389 last semester. Most are in high school.', `<div class="grid g2" style="margin-top:12px;grid-template-columns:1fr 1fr"><div class="card" style="padding:16px;text-align:center"><div class="kpi"><div class="v" style="font-size:3rem;color:var(--rose)">${num(412)}</div><span class="note">students at risk</span></div></div><div>${barChart(['Lake', 'Maple', 'Cedar', 'River'], [{ name: 'At risk', data: [168, 112, 41, 91], color: C.r }], { h: 200, w: 420 })}</div></div>`];
-        if (/report|monthly/.test(s)) return ['Generating the principal\'s monthly performance report…', 'REPORT'];
-        if (/parent|summary/.test(s)) return ['Here is a parent-friendly summary for <b>Amelia Hart</b>, Grade 10:', `<div class="card" style="margin-top:12px;background:var(--brand-soft);border-color:transparent"><p style="line-height:1.7">Amelia is a thoughtful student who contributes well in English. Her mathematics grade slipped this month, and she missed 7 school days, which is about 4% more than last term. A short weekly tutoring session would help her catch up. We would love to talk with you about a plan that works for your family.</p><div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm pri" data-toast="Summary sent to Daniel Hart" data-ic="mail">${icon('mail', 16)}Send to parent</button><button class="btn sm" data-toast="Translated to Spanish" data-ic="globe">${icon('globe', 16)}Translate</button></div></div>`];
-        if (/enroll/.test(s)) return ['Enrollment is forecast to reach <b>13,050</b> next year (+4.6%). Cedar Park will need 2 extra classrooms.', areaChart(['2022', '2023', '2024', '2025', '2026', '2027'], [{ name: 'Enrollment', data: [10900, 11450, 11980, 12480, 12780, 13050], color: C.b }], { h: 200 })];
-        if (/fee|financ|collect/.test(s)) return ['<b>87%</b> of this term\'s fees are collected. <b>$1.38M</b> is pending across 1,426 families. Riverside Prep has the lowest rate at 82%.', ''];
-        if (/bus|transport/.test(s)) return ['<b>42 of 48</b> buses are on route. Bus 12 and Bus 31 are running 6 and 9 minutes late because of road works on Oak Avenue.', ''];
-        return ['I can answer questions on attendance, risk, reports, parent summaries, enrollment, fees and transport. Try one of the prompts on the right.', ''];
-      };
-      const ask = q => {
-        if (!q.trim()) return;
-        const u = document.createElement('div'); u.className = 'm u'; u.innerHTML = `<div class="b">${q}</div>`; msgs.appendChild(u);
+      const students = await API.students().catch(() => []);
+      const ex = students[0] ? students[0].name : null;
+      const prompts = ['Show students with attendance below 85%', 'How many students are at academic risk?', 'How many students are enrolled?', 'Generate a monthly performance report', 'What is our fee collection status?'].concat(ex ? [`Parent summary for ${ex}`] : []);
+      $('#prompts', v).innerHTML = prompts.map(p => `<button class="chip" data-p="${esc(p)}" style="border-radius:14px;line-height:1.4;text-align:start">${icon('sparkles', 16)}<span>${esc(p)}</span></button>`).join('');
+      const ask = async q => {
+        q = q.trim(); if (!q) return;
+        const u = document.createElement('div'); u.className = 'm u'; u.innerHTML = `<div class="b">${esc(q)}</div>`; msgs.appendChild(u);
         const b = bot('<div class="typing"><i></i><i></i><i></i></div>');
-        
-        // Query live backend Copilot API
-        fetch('/api/copilot', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q })
-        })
-        .then(r => r.json())
-        .then(res => {
-          if (!res.success) throw new Error('API query failed');
-          b.innerHTML = '<p></p>'; const p = $('p', b);
-          
-          if (res.type === 'report_steps') {
-            const steps = res.steps || ['Collecting attendance data', 'Analyzing grades and GPA trends', 'Summarizing finance and fee collection', 'Writing executive narrative'];
-            p.innerHTML = res.text;
-            b.insertAdjacentHTML('beforeend', `<div style="margin-top:8px">${steps.map(x => `<div class="step"><span class="sp">${icon('check', 12)}</span>${x}</div>`).join('')}</div>`);
-            const st2 = $$('.step', b); let i = 0;
-            const iv = setInterval(() => {
-              if (i > 0) { st2[i - 1].classList.remove('run'); st2[i - 1].classList.add('done'); }
-              if (i < st2.length) st2[i].classList.add('run');
-              else {
-                clearInterval(iv);
-                b.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:12px;animation:pop .5s var(--ease)"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="tone-bl" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center">${icon('file', 24)}</span><div style="flex:1"><b>${res.reportMeta ? res.reportMeta.title : 'Principal Monthly Report'}</b><div class="note">6 pages · Live KPIs, early risks, finance, executive summary</div></div><button class="btn sm pri" data-toast="Report downloaded as PDF" data-ic="dl">${icon('dl', 16)}Download</button></div></div>`);
-                msgs.scrollTop = msgs.scrollHeight;
-              }
-              i++; msgs.scrollTop = msgs.scrollHeight;
-            }, 700);
-            st.timers.push(iv);
-          } else if (res.type === 'table' && res.students) {
-            stream(p, res.text, () => {
-              b.insertAdjacentHTML('beforeend', `<div style="animation:rise .6s var(--ease)">${tbl(res.students)}<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm pri" data-toast="Intervention tasks created for ${res.students.length} students" data-ic="zap">${icon('zap', 16)}Create intervention tasks</button><button class="btn sm" data-toast="List exported to Excel" data-ic="dl">${icon('dl', 16)}Export</button></div></div>`);
-              wireCharts(b); countUp(b); msgs.scrollTop = msgs.scrollHeight;
-            });
+        try {
+          const res = await API.req('POST', '/api/copilot', { query: q });
+          b.innerHTML = `<p>${res.text}</p>`;
+          if (res.type === 'table' && res.students && res.students.length) {
+            b.insertAdjacentHTML('beforeend', studentTable(res.students) + `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm pri" data-int>${icon('zap', 16)}Create intervention tasks</button><button class="btn sm" data-exp>${icon('dl', 16)}Export CSV</button></div>`);
+            $('[data-exp]', b).onclick = () => { download(`assistant-${localISO()}.csv`, toCSV(['Name', 'Student ID', 'Grade', 'Campus', 'Attendance %', 'GPA', 'Risk'], res.students.map(s => [s.name, s.studentId, s.grade, s.campus, s.att, s.gpa, s.risk])), 'text/csv'); toast('CSV downloaded', 'dl'); };
+            $('[data-int]', b).onclick = async e => {
+              e.currentTarget.disabled = true;
+              try { const open = await API.list('interventions'); let n = 0; for (const s of res.students) { if (open.some(i => i.studentId === s.id && i.status !== 'Closed')) continue; await API.create('interventions', { student: s.name, studentId: s.id, campus: s.campus || '', reason: (s.reasons || []).join('; ') || 'Flagged by School Assistant', owner: 'Counselor', status: 'Open', source: 'School Assistant' }); n++; } toast(n ? `${n} intervention task(s) created` : 'All listed students already have open tasks', 'zap'); }
+              catch (err) { fail(err); }
+            };
           } else if (res.type === 'parent_summary') {
-            stream(p, res.text, () => {
-              b.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:12px;background:var(--brand-soft);border-color:transparent"><p style="line-height:1.7">${res.summary}</p><div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm pri" data-toast="Summary sent to ${res.guardian || 'guardian'}" data-ic="mail">${icon('mail', 16)}Send to parent</button><button class="btn sm" data-toast="Translated to Spanish" data-ic="globe">${icon('globe', 16)}Translate</button></div></div>`);
-              msgs.scrollTop = msgs.scrollHeight;
-            });
-          } else {
-            const [t, extra] = answer(q);
-            stream(p, res.text || t, () => {
-              if (extra && extra !== 'REPORT') {
-                b.insertAdjacentHTML('beforeend', `<div style="animation:rise .6s var(--ease)">${extra}</div>`);
-                wireCharts(b); countUp(b); msgs.scrollTop = msgs.scrollHeight;
-              }
-            });
+            b.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:12px;background:var(--brand-soft);border-color:transparent"><p style="line-height:1.7">${esc(res.summary)}</p><div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm pri" data-log>${icon('mail', 16)}Log as message to ${esc(res.guardian || 'guardian')}</button><button class="btn sm" data-copy>${icon('file', 16)}Copy</button></div></div>`);
+            $('[data-copy]', b).onclick = () => navigator.clipboard.writeText(res.summary).then(() => toast('Summary copied')).catch(() => toast('Copy failed', 'alert'));
+            $('[data-log]', b).onclick = async e => { e.currentTarget.disabled = true; try { await API.create('messages', { title: 'Progress summary', audience: res.guardian || 'Guardian', channel: 'Email', body: res.summary, status: 'Logged', studentId: res.studentId }); toast('Logged in Smart Communication', 'mail'); } catch (err) { fail(err); } };
+          } else if (res.type === 'report') {
+            b.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="tone-bl" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center">${icon('file', 24)}</span><div style="flex:1"><b>Monthly performance report</b><div class="note">${res.report.counts.students} students · ${res.report.kpis.invoiceCount} invoices · ${res.report.topRisk.length} flagged</div></div><button class="btn sm pri" data-dl>${icon('dl', 16)}Download</button></div></div>`);
+            $('[data-dl]', b).onclick = () => monthlyReport(res.report);
           }
-        })
-        .catch(() => {
-          const [t, extra] = answer(q); b.innerHTML = '<p></p>'; const p = $('p', b);
-          if (extra === 'REPORT') {
-            const steps = ['Collecting attendance data', 'Analyzing grades and GPA trends', 'Summarizing finance and fee collection', 'Writing executive narrative']; p.innerHTML = t;
-            b.insertAdjacentHTML('beforeend', `<div style="margin-top:8px">${steps.map(x => `<div class="step"><span class="sp">${icon('check', 12)}</span>${x}</div>`).join('')}</div>`);
-            const st2 = $$('.step', b); let i = 0; const iv = setInterval(() => { if (i > 0) { st2[i - 1].classList.remove('run'); st2[i - 1].classList.add('done'); } if (i < st2.length) st2[i].classList.add('run'); else { clearInterval(iv); b.insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:12px;animation:pop .5s var(--ease)"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="tone-bl" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center">${icon('file', 24)}</span><div style="flex:1"><b>Principal Monthly Report · November</b><div class="note">6 pages · KPIs, risks, finance, recommendations</div></div><button class="btn sm pri" data-toast="Report downloaded as PDF" data-ic="dl">${icon('dl', 16)}Download</button></div></div>`); msgs.scrollTop = msgs.scrollHeight; } i++; msgs.scrollTop = msgs.scrollHeight; }, 750); st.timers.push(iv);
-          } else stream(p, t, () => { if (extra) { b.insertAdjacentHTML('beforeend', `<div style="animation:rise .6s var(--ease)">${extra}</div>`); wireCharts(b); countUp(b); msgs.scrollTop = msgs.scrollHeight; } });
-        });
+        } catch (e) { b.innerHTML = `<p>Sorry, I could not answer that: ${esc(e.message)}</p>`; }
         msgs.scrollTop = msgs.scrollHeight;
       };
-      $('#cf', v).onsubmit = e => { e.preventDefault(); const i = $('#cq'); ask(i.value); i.value = ''; };
+      $('#cf', v).onsubmit = e => { e.preventDefault(); const i = $('#cq', v); ask(i.value); i.value = ''; };
       v.addEventListener('click', e => { const p = e.target.closest('[data-p]'); if (p) ask(p.dataset.p); });
     }
   };
 };
 
 /* ===== Student Information System ===== */
-function qrSVG(seed, size = 92) {
-  let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  const N = 21, rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
-  let d = '';
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const fz = (x < 7 && y < 7) || (x >= N - 7 && y < 7) || (x < 7 && y >= N - 7); let on;
-    if (fz) { const fx = x < 7 ? x : x - (N - 7), fy = y < 7 ? y : y - (N - 7); on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); } else on = rnd() > .52;
-    if (on) d += `M${x} ${y}h1v1h-1z`;
-  }
-  return `<svg class="qr" width="${size}" height="${size}" viewBox="-1 -1 ${N + 2} ${N + 2}" role="img" aria-label="Student QR code"><path d="${d}" fill="#0D1635"/></svg>`;
+const STUDENT_FIELDS = [
+  { k: 'name', l: 'Full name', req: true, ph: 'Student full name' },
+  { k: 'studentId', l: 'Student ID', ph: 'Leave blank to auto-generate' },
+  { k: 'grade', l: 'Grade', t: 'select', o: GRADES, req: true },
+  { k: 'section', l: 'Section / class', ph: 'e.g. A' },
+  { k: 'campus', l: 'Campus', o: 'campuses' },
+  { k: 'status', l: 'Status', o: ['Active', 'Transferred', 'Withdrawn', 'Graduated'], def: 'Active', req: true },
+  { k: 'dob', l: 'Date of birth', t: 'date' },
+  { k: 'gender', l: 'Gender', o: ['Female', 'Male', 'Other', 'Prefer not to say'] },
+  { k: 'admissionDate', l: 'Admission date', t: 'date', def: () => localISO() },
+  { k: 'previousSchool', l: 'Previous school' },
+  { k: 'guardian', l: 'Parent / guardian name' },
+  { k: 'relation', l: 'Relation', o: ['Mother', 'Father', 'Guardian', 'Other'] },
+  { k: 'guardianPhone', l: 'Guardian phone', t: 'tel' },
+  { k: 'guardianEmail', l: 'Guardian email', t: 'email' },
+  { k: 'emergencyContact', l: 'Emergency contact (name & phone)' },
+  { k: 'address', l: 'Home address' },
+  { k: 'transport', l: 'Bus', o: 'buses' },
+  { k: 'language', l: 'Home language' },
+  { k: 'allergies', l: 'Allergies', ph: 'e.g. Peanuts (severe)' },
+  { k: 'medications', l: 'Medications' },
+  { k: 'immunized', l: 'Immunizations up to date', o: ['Yes', 'No', 'Unknown'] },
+  { k: 'gpa', l: 'Prior GPA (0–4)', t: 'number', min: 0, max: 4, step: '0.01', help: 'Used until grades are entered in the Gradebook' },
+  { k: 'authorizedPickup', l: 'Authorized pickup (comma separated)', t: 'list', full: true },
+  { k: 'notes', l: 'Notes (discipline, support needs…)', t: 'textarea', full: true }
+];
+const pickupVal = s => Array.isArray(s.authorizedPickup) ? s.authorizedPickup.join(', ') : (s.authorizedPickup || '');
+function editStudent(s, done) {
+  const vals = s ? { ...s, authorizedPickup: pickupVal(s), gpa: s.gpaManual == null ? '' : s.gpaManual } : {};
+  return formModal({
+    title: s ? 'Edit student' : 'Add student', sub: 'Saved to the student collection', fields: STUDENT_FIELDS, values: vals, submit: s ? 'Save changes' : 'Add student',
+    onSubmit: async x => { if (x.gpa === '') delete x.gpa; const r = s ? await API.update('students', s.id, x) : await API.create('students', x); toast(`${x.name} ${s ? 'updated' : 'added'}`); done && done(r); }
+  });
 }
 VIEWS.sis = m => {
-  let sort = 'risk', dir = -1, q = '', gr = 'all';
-  let liveRoster = [...ROSTER];
-  const rows = () => liveRoster.filter(s => (gr === 'all' || (gr === 'hs' ? s.grade >= 9 : gr === 'ms' ? s.grade >= 6 && s.grade <= 8 : s.grade <= 5)) && (s.name + s.id).toLowerCase().includes(q)).sort((a, b) => (a[sort] > b[sort] ? 1 : -1) * dir);
-  const body = () => rows().map((s, i) => `<tr class="click" data-sid="${s.id}" style="--i:${i}"><td><div class="person">${avatar(s.name)}<div><b>${s.name}</b><small>${s.id}</small></div></div></td><td>${s.grade}</td><td class="hide-m">${s.campus}</td><td><div style="display:flex;gap:10px;align-items:center"><b class="num">${s.att}%</b><div class="bar-s" style="width:70px"><i style="width:${s.att}%"></i></div></div></td><td class="num"><b>${s.gpa.toFixed(2)}</b> <span class="delta ${s.d >= 0 ? 'up' : 'dn'}">${s.d >= 0 ? '+' : ''}${s.d.toFixed(2)}</span></td><td><span class="pill ${riskCls(s.risk)}"><i></i>${riskTxt(s.risk)}</span></td></tr>`).join('') || '<tr><td colspan="6" style="padding:30px;text-align:center;color:var(--ink-3)">No students match.</td></tr>';
+  let sort = 'name', dir = 1, q = '', gr = 'all', status = 'Active', list = [];
+  const rows = () => list.filter(s => (status === 'all' || (s.status || 'Active') === status) && (gr === 'all' || (gr === 'hs' ? gradeNum(s.grade) >= 9 : gr === 'ms' ? gradeNum(s.grade) >= 6 && gradeNum(s.grade) <= 8 : gradeNum(s.grade) <= 5)) && (String(s.name) + ' ' + (s.studentId || '') + ' ' + (s.guardian || '')).toLowerCase().includes(q))
+    .sort((a, b) => { const x = sort === 'grade' ? gradeNum(a.grade) : a[sort], y = sort === 'grade' ? gradeNum(b.grade) : b[sort]; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  const body = () => { const r = rows(); return r.length ? r.map((s, i) => `<tr class="click" data-sid="${s.id}" style="--i:${Math.min(i, 20)}"><td><div class="person">${avatar(s.name)}<div><b>${esc(s.name)}</b><small>${esc(s.studentId)}${s.status && s.status !== 'Active' ? ' · ' + esc(s.status) : ''}</small></div></div></td><td>${esc(s.grade)}${s.section ? '-' + esc(s.section) : ''}</td><td class="hide-m">${esc(s.campus || '—')}</td><td>${s.att == null ? '<span class="muted">—</span>' : `<div style="display:flex;gap:10px;align-items:center"><b class="num">${s.att}%</b><div class="bar-s" style="width:70px"><i style="width:${s.att}%"></i></div></div>`}</td><td class="num">${gpaTxt(s.gpa)}</td><td><span class="pill ${riskCls(s.risk)}"><i></i>${riskTxt(s.risk)}</span></td></tr>`).join('')
+    : `<tr><td colspan="6">${list.length ? empty('search', 'No students match', 'Try a different search or filter.') : empty('users', 'No students yet', 'Add your first student or import a CSV file.', `<button class="btn sm pri" data-add>${icon('plus', 16)}Add student</button>`)}</td></tr>`; };
   return {
-    html: `${moduleHead(m, `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="sis-add">${icon('user', 18)}+ Add Student</button><button class="btn" id="sis-export">${icon('dl', 18)}Export CSV</button></div>`)}
-    <section class="card rise" style="--i:1"><div class="card-h"><div style="display:flex;gap:10px;flex-wrap:wrap;flex:1"><label class="sr" for="sq">Search students</label><input class="inp" id="sq" placeholder="Search by name or ID" style="max-width:300px"><div class="tabs" id="sg"><button class="tab on" data-g="all">All</button><button class="tab" data-g="hs">High</button><button class="tab" data-g="ms">Middle</button><button class="tab" data-g="el">Elementary</button></div></div><span class="note">Click a row to open the digital profile</span></div>
-    <div class="tw"><table><thead><tr><th class="s" data-s="name">Student</th><th class="s" data-s="grade">Grade</th><th class="hide-m">Campus</th><th class="s" data-s="att">Attendance</th><th class="s" data-s="gpa">GPA</th><th class="s" data-s="risk">Risk</th></tr></thead><tbody id="sb">${body()}</tbody></table></div></section>${featureGrid(m, 'Profile capabilities')}`,
+    html: `${moduleHead(m, `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-add>${icon('plus', 18)}Add student</button><button class="btn" id="sis-imp">${icon('upload', 18)}Import CSV</button><button class="btn" id="sis-exp">${icon('dl', 18)}Export CSV</button></div>`)}
+    <div class="grid g4" id="sis-k">${loading()}</div>
+    <section class="card rise" style="--i:1"><div class="card-h"><div class="tools"><label class="sr" for="sq">Search students</label><input class="inp" id="sq" placeholder="Search name, ID or guardian"><div class="tabs" id="sg"><button class="tab on" data-g="all">All grades</button><button class="tab" data-g="hs">9–12</button><button class="tab" data-g="ms">6–8</button><button class="tab" data-g="el">KG–5</button></div><select class="sel" id="sst" aria-label="Status filter"><option value="Active">Active</option><option value="all">All statuses</option><option>Transferred</option><option>Withdrawn</option><option>Graduated</option></select></div><span class="note">Click a row to open the profile</span></div>
+    <div class="tw"><table><thead><tr><th class="s" data-s="name">Student</th><th class="s" data-s="grade">Grade</th><th class="hide-m">Campus</th><th class="s" data-s="att">Attendance</th><th class="s" data-s="gpa">GPA</th><th class="s" data-s="risk">Risk</th></tr></thead><tbody id="sb">${loading()}</tbody></table></div></section>${featureGrid(m, 'Profile capabilities')}`,
     init: v => {
       const rd = () => { $('#sb', v).innerHTML = body(); };
-      
-      // Fetch live students from backend
-      fetch('/api/students')
-        .then(r => r.json())
-        .then(res => {
-          if (res.success && res.data && res.data.length > 0) {
-            liveRoster = res.data.map(s => ({
-              name: s.name,
-              id: s.studentId || s.id,
-              grade: s.grade,
-              campus: s.campus,
-              att: s.att,
-              gpa: s.gpa,
-              d: s.d,
-              risk: s.risk,
-              guardian: s.guardian
-            }));
-            rd();
-          }
-        }).catch(() => {});
-
+      const load = async () => {
+        try { list = await API.students(); } catch (e) { $('#sb', v).innerHTML = `<tr><td colspan="6">${empty('alert', 'Could not load students', esc(e.message))}</td></tr>`; return; }
+        const act = list.filter(s => (s.status || 'Active') === 'Active');
+        $('#sis-k', v).innerHTML = [['Active students', act.length, 'users', 'bl'], ['With attendance data', act.filter(s => s.att != null).length, 'clip', 'tl'], ['High risk', act.filter(s => s.risk != null && s.risk >= 60).length, 'alert', 'ro'], ['Inactive records', list.length - act.length, 'folder', 'vi']].map((x, i) => kpiCard(x[0], num(x[1]), x[2], x[3], '', i + 1)).join('');
+        countUp($('#sis-k', v)); rd();
+      };
+      load();
       $('#sq', v).oninput = e => { q = e.target.value.toLowerCase(); rd(); };
+      $('#sst', v).onchange = e => { status = e.target.value; rd(); };
       $$('#sg .tab', v).forEach(t => t.onclick = () => { $$('#sg .tab', v).forEach(x => x.classList.remove('on')); t.classList.add('on'); gr = t.dataset.g; rd(); });
-      $$('th.s', v).forEach(t => t.onclick = () => { const k = t.dataset.s; dir = sort === k ? -dir : -1; sort = k; rd(); });
-      $('#sb', v).onclick = e => { const r = e.target.closest('[data-sid]'); if (r) profile(liveRoster.find(x => x.id === r.dataset.sid) || ROSTER.find(x => x.id === r.dataset.sid)); };
-      
-      const addBtn = $('#sis-add', v);
-      if (addBtn) {
-        addBtn.onclick = () => {
-          closeOverlays();
-          const sc = document.createElement('div'); sc.className = 'scrim'; sc.onclick = closeOverlays;
-          const m2 = document.createElement('div'); m2.className = 'modal';
-          m2.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:1.3rem">Add New Student Profile</h2><button class="icon-btn" data-close>${icon('x', 18)}</button></div>
-          <p class="note" style="margin-top:4px">Persists directly into MongoDB Atlas student collection.</p>
-          <form id="add-s-f" style="display:grid;gap:12px;margin-top:14px">
-            <label class="field">Student Full Name<input class="inp" id="as-name" required placeholder="e.g. Sarah Jenkins"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <label class="field">Grade Level<select class="inp" id="as-grade"><option value="9">Grade 9</option><option value="10" selected>Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select></label>
-              <label class="field">Campus<select class="inp" id="as-camp"><option>Lakeview High</option><option>Riverside Prep</option><option>North Campus</option><option>Maple Grove</option></select></label>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <label class="field">Attendance %<input class="inp" type="number" id="as-att" value="95" min="50" max="100"></label>
-              <label class="field">GPA<input class="inp" type="number" step="0.01" id="as-gpa" value="3.50" min="0" max="4.0"></label>
-            </div>
-            <label class="field">Guardian Name<input class="inp" id="as-guard" placeholder="e.g. Michael Jenkins" required></label>
-            <button class="btn pri" type="submit" style="margin-top:8px">${icon('check', 18)}Save to MongoDB</button>
-          </form>`;
-          document.body.append(sc, m2);
-          $('#add-s-f', m2).onsubmit = ev => {
-            ev.preventDefault();
-            const newStu = {
-              name: $('#as-name', m2).value,
-              grade: parseInt($('#as-grade', m2).value, 10),
-              campus: $('#as-camp', m2).value,
-              att: parseFloat($('#as-att', m2).value),
-              gpa: parseFloat($('#as-gpa', m2).value),
-              d: 0.1,
-              risk: parseFloat($('#as-att', m2).value) < 85 ? 75 : 20,
-              guardian: $('#as-guard', m2).value
-            };
-            fetch('/api/students', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(newStu)
-            }).then(r => r.json()).then(res => {
-              if (res.success) {
-                closeOverlays();
-                toast(`Student ${newStu.name} saved to MongoDB Atlas!`, 'check');
-                fetch('/api/students').then(r2 => r2.json()).then(sRes => {
-                  if (sRes.success && sRes.data) {
-                    liveRoster = sRes.data.map(s => ({
-                      name: s.name, id: s.studentId || s.id, grade: s.grade,
-                      campus: s.campus, att: s.att, gpa: s.gpa, d: s.d, risk: s.risk, guardian: s.guardian
-                    }));
-                    rd();
-                  }
-                });
-              }
-            }).catch(() => {
-              toast('Saved locally to reactive store', 'check');
-            });
-          };
-        };
-      }
-      
-      const expBtn = $('#sis-export', v);
-      if (expBtn) {
-        expBtn.onclick = () => {
-          const headers = ['Name', 'Student ID', 'Grade', 'Campus', 'Attendance %', 'GPA', 'Risk Score', 'Guardian'];
-          const csvRows = [headers.join(',')];
-          liveRoster.forEach(s => {
-            csvRows.push([`"${s.name}"`, s.id, s.grade, `"${s.campus}"`, s.att, s.gpa, s.risk, `"${s.guardian}"`].join(','));
-          });
-          const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a'); a.href = url; a.download = 'edunova_students_roster.csv'; a.click();
-          URL.revokeObjectURL(url);
-          toast(`Exported ${liveRoster.length} student records to CSV`, 'dl');
-        };
-      }
+      $$('th.s', v).forEach(t => t.onclick = () => { const k = t.dataset.s; dir = sort === k ? -dir : (k === 'name' || k === 'grade' ? 1 : -1); sort = k; rd(); });
+      v.addEventListener('click', e => {
+        if (e.target.closest('[data-add]')) editStudent(null, load);
+        const r = e.target.closest('[data-sid]'); if (r) profile(list.find(x => x.id === r.dataset.sid), load);
+      });
+      $('#sis-exp', v).onclick = () => {
+        if (!list.length) return toast('No students to export', 'alert');
+        const keys = STUDENT_FIELDS.map(f => f.k);
+        download(`students-${localISO()}.csv`, toCSV([...keys, 'attendancePct', 'computedGpa', 'risk'], list.map(s => [...keys.map(k => k === 'gpa' ? s.gpaManual : s[k]), s.att, s.gpa, s.risk])), 'text/csv');
+        toast(`Exported ${list.length} student record(s)`, 'dl');
+      };
+      $('#sis-imp', v).onclick = async () => {
+        const ok = await confirmBox(`Import students from a CSV file with a header row. Recognised columns: <b>${STUDENT_FIELDS.map(f => f.k).join(', ')}</b>. Required: name, grade. Use the Export CSV file as a template.`, 'Choose file', false);
+        if (!ok) return;
+        const file = await pickFile('.csv,text/csv'); if (!file) return;
+        const rowsIn = parseCSV(await file.text()); if (rowsIn.length < 2) return toast('The file has no data rows', 'alert');
+        const head = rowsIn[0].map(h => h.trim()), valid = STUDENT_FIELDS.map(f => f.k);
+        let ok2 = 0; const errs = [];
+        for (let i = 1; i < rowsIn.length; i++) {
+          const o = {}; head.forEach((h, j) => { if (valid.includes(h) && rowsIn[i][j] !== undefined && rowsIn[i][j].trim() !== '') o[h] = rowsIn[i][j].trim(); });
+          if (o.authorizedPickup) o.authorizedPickup = o.authorizedPickup.split(/[;,]/).map(x => x.trim()).filter(Boolean);
+          if (o.gpa !== undefined) o.gpa = Number(o.gpa);
+          if (!o.status) o.status = 'Active';
+          try { await API.create('students', o); ok2++; } catch (e) { errs.push(`Row ${i + 1}: ${e.message}`); }
+        }
+        toast(`Imported ${ok2} student(s)${errs.length ? `, ${errs.length} failed` : ''}`, errs.length ? 'alert' : 'check');
+        if (errs.length) openModal(`${modalHead('Import report')}<div class="list" style="margin-top:10px">${errs.slice(0, 50).map(x => `<div class="li"><div class="tx"><small>${esc(x)}</small></div></div>`).join('')}</div>`);
+        load();
+      };
     }
   };
 };
-function profile(s) {
-  const tl = [['Enrolled at ' + s.campus, 'Aug 2022', 'bl', 'users'], ['Honor roll, Semester 1', 'Jan 2023', 'gr', 'trophy'], ['Joined Robotics Club', 'Sep 2023', 'vi', 'target'], ['Attendance warning sent to guardian', 'Oct 2025', 'am', 'alert'], ['Intervention plan opened', 'Nov 2025', 'ro', 'zap']];
-  openDrawer(`<div style="display:flex;align-items:center;gap:14px"><div class="person"><span class="av" style="width:56px;height:56px;border-radius:18px;font-size:1.1rem;background:${AVC[(s.name.charCodeAt(0) + s.name.length) % AVC.length]}">${initials(s.name)}</span></div><div style="flex:1"><h2 style="font-size:1.4rem">${s.name}</h2><span class="note">${s.id} · Grade ${s.grade} · ${s.campus}</span></div><button class="icon-btn" data-close aria-label="Close profile">${icon('x', 18)}</button></div>
-  <div class="idc" id="idc"><div style="display:flex;justify-content:space-between;align-items:flex-start;height:100%"><div style="display:grid;align-content:space-between;height:100%"><div><div style="font:800 .72rem var(--font-b);letter-spacing:.14em;opacity:.8">LAKEVIEW UNIFIED · STUDENT ID</div><div style="font:700 1.5rem var(--font-d);margin-top:10px;line-height:1.1">${s.name}</div></div><div style="font-size:.8rem;opacity:.9">${s.id}<br>Grade ${s.grade} · Valid 2026</div></div>${qrSVG(s.id, 84)}</div></div>
-  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:10px">${[['Attendance', s.att + '%', 'tl'], ['GPA', s.gpa.toFixed(2), 'bl'], ['Risk score', s.risk, riskCls(s.risk) === 'hi' ? 'ro' : riskCls(s.risk) === 'md' ? 'am' : 'gr']].map(x => `<div class="card" style="padding:14px;text-align:center"><b class="tone-${x[2]}" style="font:700 1.5rem var(--font-d);background:none">${x[1]}</b><div class="note">${x[0]}</div></div>`).join('')}</div>
-  <div class="tabs" id="dt"><button class="tab on" data-t="o">Overview</button><button class="tab" data-t="t">Timeline</button><button class="tab" data-t="m">Medical</button><button class="tab" data-t="d">Documents</button></div><div id="dc"></div>`, d => {
+
+function profile(s, reload) {
+  if (!s) return;
+  openDrawer(`<div style="display:flex;align-items:center;gap:14px"><span class="av lg" style="background:${AVC[(s.name.charCodeAt(0) + s.name.length) % AVC.length]}">${esc(initials(s.name))}</span><div style="flex:1;min-width:0"><h2 style="font-size:1.4rem">${esc(s.name)}</h2><span class="note">${esc(s.studentId)} · Grade ${esc(s.grade)}${s.section ? '-' + esc(s.section) : ''}${s.campus ? ' · ' + esc(s.campus) : ''}</span></div><button class="icon-btn" data-edit aria-label="Edit student">${icon('edit', 18)}</button><button class="icon-btn" data-del aria-label="Delete student">${icon('trash', 18)}</button><button class="icon-btn" data-close aria-label="Close profile">${icon('x', 18)}</button></div>
+  <div class="idc" id="idc"><div style="display:flex;justify-content:space-between;align-items:flex-start;height:100%;gap:10px"><div style="display:grid;align-content:space-between;height:100%"><div><div style="font:800 .72rem var(--font-b);letter-spacing:.14em;opacity:.85">${esc(((st.settings.institution || {}).name || 'Student ID').toUpperCase())}</div><div style="font:700 1.5rem var(--font-d);margin-top:10px;line-height:1.1">${esc(s.name)}</div></div><div style="font-size:.8rem;opacity:.9">${esc(s.studentId)}<br>Grade ${esc(s.grade)} · ${esc(s.status || 'Active')}</div></div>${qrImg('STUDENT:' + s.studentId, 84)}</div></div>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:10px">${[['Attendance', pctTxt(s.att), 'tl', s.attSessions ? s.attSessions + ' register(s)' : 'not recorded'], ['GPA', gpaTxt(s.gpa), 'bl', s.gpaSource === 'gradebook' ? 'from gradebook' : s.gpaSource === 'manual' ? 'prior GPA' : 'not recorded'], ['Risk score', s.risk == null ? '—' : s.risk, s.risk == null ? 'bl' : riskCls(s.risk) === 'hi' ? 'ro' : riskCls(s.risk) === 'md' ? 'am' : 'gr', riskTxt(s.risk)]].map(x => `<div class="card" style="padding:14px;text-align:center"><b class="tone-${x[2]}" style="font:700 1.5rem var(--font-d);background:none">${x[1]}</b><div class="note">${x[0]} · ${x[3]}</div></div>`).join('')}</div>
+  <div class="tabs" id="dt"><button class="tab on" data-t="o">Overview</button><button class="tab" data-t="a">Attendance</button><button class="tab" data-t="g">Grades</button><button class="tab" data-t="m">Medical</button><button class="tab" data-t="t">Timeline</button><button class="tab" data-t="d">Documents</button></div><div id="dc"></div>`, d => {
     const c = $('#idc', d); c.onmousemove = e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c.style.transform = `perspective(700px) rotateY(${x * 14}deg) rotateX(${-y * 14}deg)`; }; c.onmouseleave = () => c.style.transform = '';
+    const li = (label, value, ic, tone = 'bl') => `<div class="li"><div class="ic-b tone-${tone}">${icon(ic, 18)}</div><div class="tx"><small>${label}</small><b>${value ? esc(value) : '<span class="muted">Not recorded</span>'}</b></div></div>`;
     const tabs = {
-      o: () => `<div class="list">${[['Guardian', s.guardian, 'users'], ['Emergency contact', '(555) 014-22' + s.grade + '0', 'phone'], ['Transport', 'Bus ' + (10 + s.grade) + ' · Stop 4', 'bus'], ['Custom field: Language', s.grade % 2 ? 'English, Spanish' : 'English', 'globe'], ['Discipline history', s.risk > 60 ? '2 notes' : 'None', 'shield']].map(r => `<div class="li"><div class="ic-b tone-bl">${icon(r[2], 18)}</div><div class="tx"><small>${r[0]}</small><b>${r[1]}</b></div></div>`).join('')}</div>`,
-      t: () => `<div class="list">${tl.map((t, i) => `<div class="li" style="animation:rise .5s var(--ease) backwards;animation-delay:${i * 90}ms"><div class="ic-b tone-${t[2]}">${icon(t[3], 18)}</div><div class="tx"><b>${t[0]}</b><small>${t[1]}</small></div></div>`).join('')}</div>`,
-      m: () => `<div class="list">${[['Allergies', s.grade % 3 ? 'None recorded' : 'Peanuts (severe)', s.grade % 3 ? 'gr' : 'ro'], ['Medication', 'None', 'gr'], ['Immunizations', 'Up to date', 'gr'], ['Last nurse visit', '12 Oct 2025', 'bl']].map(r => `<div class="li"><div class="ic-b tone-${r[2]}">${icon('pulse', 18)}</div><div class="tx"><small>${r[0]}</small><b>${r[1]}</b></div></div>`).join('')}</div><p class="note">Access to medical data is logged for FERPA review.</p>`,
-      d: () => `<div class="list">${['Birth certificate.pdf', 'Previous school record.pdf', 'Immunization form.pdf', 'Enrollment agreement (signed).pdf'].map(n => `<div class="li"><div class="ic-b tone-vi">${icon('file', 18)}</div><div class="tx"><b>${n}</b><small>Uploaded · secure storage</small></div><button class="btn sm" data-toast="${n} opened" data-ic="file">Open</button></div>`).join('')}</div>`
+      o: async () => `<div class="list">${li('Guardian', [s.guardian, s.relation].filter(Boolean).join(' · '), 'users')}${li('Guardian phone', s.guardianPhone, 'phone')}${li('Guardian email', s.guardianEmail, 'mail')}${li('Emergency contact', s.emergencyContact, 'alert', 'ro')}${li('Address', s.address, 'home')}${li('Bus', s.transport, 'bus', 'tl')}${li('Home language', s.language, 'globe')}${li('Date of birth', s.dob ? fmtDate(s.dob) : '', 'cal')}${li('Admission date', s.admissionDate ? fmtDate(s.admissionDate) : '', 'file')}${li('Previous school', s.previousSchool, 'building')}${li('Authorized pickup', pickupVal(s), 'shield', 'vi')}${li('Notes', s.notes, 'file', 'am')}</div>`,
+      a: async () => s.attHistory && s.attHistory.length ? `<div class="list">${s.attHistory.map(h => `<div class="li"><div class="ic-b tone-${h.status === 'A' ? 'ro' : h.status === 'L' ? 'am' : 'gr'}">${h.status}</div><div class="tx"><b>${fmtDate(h.date)}</b><small>${esc(h.classLabel)}</small></div></div>`).join('')}</div>` : empty('clip', 'No attendance recorded', 'Registers submitted from the Teacher Dashboard appear here.'),
+      g: async () => s.subjects && s.subjects.length ? `<div class="list">${s.subjects.map(x => `<div class="li"><span class="grade ${x.letter}">${x.letter}</span><div class="tx"><b>${esc(x.subject)}</b><small>${esc(x.book)} · ${x.total}%</small></div></div>`).join('')}</div>` : empty('clip', 'No grades yet', 'Add this student to a gradebook to record scores.'),
+      m: async () => { const visits = (await API.list('nursevisits')).filter(n => n.studentId === s.id || n.student === s.name); return `<div class="list">${li('Allergies', s.allergies, 'pulse', s.allergies ? 'ro' : 'gr')}${li('Medications', s.medications, 'pulse')}${li('Immunizations up to date', s.immunized, 'shield', s.immunized === 'Yes' ? 'gr' : 'am')}</div><h3 style="font-size:.95rem;margin:14px 0 6px">Nurse visits (${visits.length})</h3>${visits.length ? `<div class="list">${visits.map(n => `<div class="li"><div class="ic-b tone-ro">${icon('pulse', 18)}</div><div class="tx"><b>${esc(n.reason)}</b><small>${fmtDate(n.date || n.createdAt)} · ${esc(n.outcome || '')}</small></div></div>`).join('')}</div>` : '<p class="note">No visits logged.</p>'}`; },
+      t: async () => { const acts = (await API.list('activities')).filter(a => a.ref && a.ref.id === s.id); return acts.length ? `<div class="list">${acts.map(actItem).join('')}</div>` : empty('clock', 'No timeline events', 'Changes to this record will appear here.'); },
+      d: async () => { const docs = (await API.list('documents')).filter(x => x.ownerId === s.id || x.owner === s.name); return `${docs.length ? `<div class="list">${docs.map(x => `<div class="li"><div class="ic-b tone-vi">${icon('file', 18)}</div><div class="tx"><b>${esc(x.title)}</b><small>${esc(x.category || '')} · ${esc(x.status || '')}</small></div></div>`).join('')}</div>` : empty('folder', 'No documents recorded', 'Register documents for this student in Document Management.')}<button class="btn sm" data-route="m29" style="margin-top:10px">${icon('folder', 16)}Open Document Management</button>`; }
     };
-    const dr = k => { $('#dc', d).innerHTML = tabs[k](); }; dr('o');
+    const dr = async k => { $('#dc', d).innerHTML = loading(); try { $('#dc', d).innerHTML = await tabs[k](); } catch (e) { $('#dc', d).innerHTML = empty('alert', 'Could not load', esc(e.message)); } };
+    dr('o');
     $$('#dt .tab', d).forEach(t => t.onclick = () => { $$('#dt .tab', d).forEach(x => x.classList.remove('on')); t.classList.add('on'); dr(t.dataset.t); });
+    $('[data-edit]', d).onclick = () => editStudent(s, () => reload && reload());
+    $('[data-del]', d).onclick = async () => { if (!(await confirmBox(`Delete <b>${esc(s.name)}</b> (${esc(s.studentId)}) permanently? Consider setting the status to Withdrawn or Transferred instead to keep the record.`))) return; try { await API.remove('students', s.id); toast('Student deleted'); reload && reload(); } catch (e) { fail(e); } };
   });
 }
 
 /* ===== Admissions pipeline ===== */
+const ADM_STAGES = ['Applied', 'Screening', 'Interview', 'Entrance test', 'Committee', 'Offer sent', 'Enrolled', 'Waitlist'];
+const ADM_FIELDS = [
+  { k: 'name', l: 'Applicant name', req: true }, { k: 'grade', l: 'Applying for grade', t: 'select', o: GRADES, req: true },
+  { k: 'campus', l: 'Campus', o: 'campuses' }, { k: 'dob', l: 'Date of birth', t: 'date' },
+  { k: 'guardian', l: 'Parent / guardian' }, { k: 'guardianPhone', l: 'Guardian phone', t: 'tel' }, { k: 'guardianEmail', l: 'Guardian email', t: 'email' },
+  { k: 'previousSchool', l: 'Previous school' }, { k: 'score', l: 'Assessment score (0–100)', t: 'number', min: 0, max: 100 },
+  { k: 'interviewDate', l: 'Interview date', t: 'date' }, { k: 'feePaid', l: 'Application fee', o: ['Paid', 'Unpaid', 'Waived'] },
+  { k: 'notes', l: 'Notes', t: 'textarea' }
+];
 VIEWS.adm = m => {
-  const cols = ['Applied', 'Screening', 'Interview', 'Entrance test', 'Committee', 'Offer sent', 'Enrolled', 'Waitlist'];
-  let ap = [['Zoe Martinez', 6, 88, 0], ['Aaron Patel', 9, 76, 0], ['Chloe Anderson', 3, 91, 0], ['Mateo Silva', 10, 69, 1], ['Harper Lewis', 7, 84, 1], ['Elijah Wright', 5, 79, 2], ['Nora Hassan', 8, 93, 2], ['Caleb Foster', 11, 72, 3], ['Maya Thompson', 4, 95, 3], ['Owen Clark', 9, 81, 4], ['Ivy Nguyen', 12, 90, 4], ['Leo Kowalski', 2, 87, 5], ['Ruby Adams', 6, 94, 6], ['Jonah Rivera', 7, 85, 6], ['Alice Murphy', 10, 66, 7]].map((a, i) => ({ id: i, n: a[0], g: a[1], s: a[2], c: a[3] }));
-  const card = (a, i) => `<div class="kc" draggable="true" data-id="${a.id}" style="animation-delay:${i * 40}ms"><div class="person">${avatar(a.n)}<div><b>${a.n}</b><small>Applying: Grade ${a.g}</small></div></div><div style="display:flex;align-items:center;gap:8px"><div class="bar-s" style="flex:1"><i style="width:${a.s}%"></i></div><b class="num" style="font-size:.8rem">${a.s}</b></div></div>`;
-  const draw = () => cols.map((c, ci) => `<div class="col" data-c="${ci}"><h4>${c}<span class="pill bl" id="cnt${ci}">${ap.filter(a => a.c === ci).length}</span></h4>${ap.filter(a => a.c === ci).map(card).join('')}</div>`).join('');
+  let ap = [];
+  const card = (a, i) => `<div class="kc" draggable="true" data-id="${a.id}" style="animation-delay:${i * 40}ms"><div class="person">${avatar(a.name)}<div><b>${esc(a.name)}</b><small>Grade ${esc(a.grade)}${a.campus ? ' · ' + esc(a.campus) : ''}</small></div></div>${a.score != null && a.score !== '' ? `<div style="display:flex;align-items:center;gap:8px"><div class="bar-s" style="flex:1"><i style="width:${a.score}%"></i></div><b class="num" style="font-size:.8rem">${a.score}</b></div>` : '<small>No score yet</small>'}<div class="acts"><button class="btn sm ghost" data-open="${a.id}">Open</button>${(a.stage || 0) === 6 && !a.studentId ? `<button class="btn sm" data-enroll="${a.id}">${icon('users', 14)}Create student</button>` : ''}</div></div>`;
+  const draw = () => ADM_STAGES.map((c, ci) => { const items = ap.filter(a => (a.stage || 0) === ci); return `<div class="col" data-c="${ci}"><h4>${c}<span class="pill bl">${items.length}</span></h4>${items.map(card).join('') || '<small class="note" style="text-align:center;padding:10px">Drop here</small>'}</div>`; }).join('');
+  const kpis = () => { const offers = ap.filter(a => a.stage === 5).length, enr = ap.filter(a => a.stage === 6).length; return [['Applications', ap.length, 'file', 'bl'], ['In interview / test', ap.filter(a => a.stage === 2 || a.stage === 3).length, 'users', 'vi'], ['Offers sent', offers, 'mail', 'tl'], ['Offer acceptance', offers + enr ? Math.round(enr / (offers + enr) * 100) : null, 'trophy', 'gr']].map((x, i) => kpiCard(x[0], x[1] == null ? '<span class="muted">—</span>' : num(x[1], { suf: i === 3 ? '%' : '' }), x[2], x[3], i === 3 ? 'Enrolled ÷ (offers + enrolled)' : '', i + 1)).join(''); };
   return {
     html: `${moduleHead(m, `<button class="btn pri" id="newapp">${icon('plus', 18)}New application</button>`)}
-    <div class="grid g4" id="funnel">${[['Applications', ap.length, 'file', 'bl'], ['Interviews', 4, 'users', 'vi'], ['Offers sent', 3, 'mail', 'tl'], ['Acceptance rate', 62, 'trophy', 'gr']].map((x, i) => `<div class="card kpi rise hov" style="--i:${i + 1}"><div class="t"><span class="ico tone-${x[3]}">${icon(x[2], 18)}</span>${x[0]}</div><div class="v">${num(x[1], { suf: i === 3 ? '%' : '' })}</div></div>`).join('')}</div>
-    <section class="card rise" style="--i:5"><div class="card-h"><div><h3>Admission pipeline</h3><small>Drag a card to move it. Moving to “Offer sent” queues an automated email.</small></div></div><div class="kan" id="kan">${draw()}</div></section>${featureGrid(m)}`,
+    <div class="grid g4" id="funnel">${loading()}</div>
+    <section class="card rise" style="--i:5"><div class="card-h"><div><h3>Admission pipeline</h3><small>Drag a card between stages. Each move is saved and recorded in the activity log.</small></div><button class="btn sm r" id="adm-exp">${icon('dl', 16)}Export CSV</button></div><div class="kan" id="kan">${loading()}</div></section>${featureGrid(m)}`,
     init: v => {
       const kan = $('#kan', v); let drag = null;
-      
-      // Fetch live admissions from API
-      fetch('/api/admissions')
-        .then(r => r.json())
-        .then(res => {
-          if (res.success && res.data && res.data.length > 0) {
-            ap = res.data.map((x, i) => ({
-              id: x._id || x.id || i,
-              n: x.name,
-              g: x.grade,
-              s: x.score,
-              c: x.stage !== undefined ? x.stage : (x.c || 0)
-            }));
-            kan.innerHTML = draw();
-            rewire();
-          }
-        }).catch(() => {});
-
+      const render = () => { $('#funnel', v).innerHTML = kpis(); countUp($('#funnel', v)); kan.innerHTML = ap.length ? draw() : empty('file', 'No applications yet', 'Record the first application to start the pipeline.', `<button class="btn sm pri" data-new>${icon('plus', 16)}New application</button>`); rewire(); };
+      const load = async () => { try { ap = (await API.list('admissions', { campus: st.campus })).map(a => ({ ...a, stage: Number(a.stage) || 0 })); render(); } catch (e) { kan.innerHTML = empty('alert', 'Could not load applications', esc(e.message)); } };
       const rewire = () => {
         $$('.kc', kan).forEach(k => { k.ondragstart = e => { drag = k.dataset.id; k.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag); }; k.ondragend = () => k.classList.remove('drag'); });
         $$('.col', kan).forEach(c => {
           c.ondragover = e => { e.preventDefault(); c.classList.add('over'); };
           c.ondragleave = () => c.classList.remove('over');
-          c.ondrop = e => {
+          c.ondrop = async e => {
             e.preventDefault(); c.classList.remove('over');
-            const a = ap.find(x => x.id == drag);
-            if (!a) return;
-            a.c = +c.dataset.c;
-            
-            // Persist stage move to live API
-            fetch('/api/admissions', {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: a.id, stage: a.c })
-            }).catch(() => {});
-
-            kan.innerHTML = draw(); rewire();
-            const msgs = ['', 'Application screening started', 'Interview invitation sent', 'Entrance test scheduled', 'Sent to admission committee', 'Acceptance email queued for ' + a.n, 'Enrollment confirmed: checklist created', 'Added to waitlist'];
-            if (msgs[a.c]) toast(msgs[a.c], a.c === 5 ? 'mail' : 'check');
+            const a = ap.find(x => x.id === drag); if (!a) return;
+            const to = +c.dataset.c; if (to === a.stage) return;
+            const prev = a.stage; a.stage = to; render();
+            try { await API.update('admissions', a.id, { stage: to, _log: `Application moved to ${ADM_STAGES[to]}: ${a.name}` }); toast(`${a.name} → ${ADM_STAGES[to]}`, to === 5 ? 'mail' : 'check'); }
+            catch (err) { a.stage = prev; render(); fail(err); }
           };
         });
-      }; rewire();
-      
-      $('#newapp', v).onclick = () => {
-        const n = ['Sienna Cruz', 'Theo Baker', 'Mia Okafor', 'Liam Dubois'][ap.length % 4];
-        const g = 3 + (ap.length % 9);
-        const s = 60 + ((ap.length * 7) % 35);
-        
-        fetch('/api/admissions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: n, grade: g, score: s, stage: 0 })
-        })
-        .then(r => r.json())
-        .then(res => {
-          const item = res.data ? { id: res.data._id || res.data.id, n: res.data.name, g: res.data.grade, s: res.data.score, c: res.data.stage } : { id: ap.length, n, g, s, c: 0 };
-          ap.push(item);
-          kan.innerHTML = draw(); rewire();
-          toast('New application from ' + n + ' received and saved to database', 'file');
-        })
-        .catch(() => {
-          ap.push({ id: ap.length, n, g, s, c: 0 });
-          kan.innerHTML = draw(); rewire();
-          toast('New application from ' + n + ' received', 'file');
-        });
       };
+      const newApp = () => formModal({ title: 'New application', fields: ADM_FIELDS, submit: 'Save application', onSubmit: async x => { await API.create('admissions', { ...x, stage: 0 }); toast('Application saved for ' + x.name, 'file'); load(); } });
+      $('#newapp', v).onclick = newApp;
+      v.addEventListener('click', async e => {
+        if (e.target.closest('[data-new]')) newApp();
+        const o = e.target.closest('[data-open]');
+        if (o) {
+          const a = ap.find(x => x.id === o.dataset.open);
+          openModal(`${modalHead(esc(a.name), `Grade ${esc(a.grade)} · ${ADM_STAGES[a.stage]} · received ${fmtDate(a.createdAt)}`)}<div class="list" style="margin-top:12px">${ADM_FIELDS.slice(2).map(f => `<div class="li"><div class="tx"><small>${f.l}</small><b>${a[f.k] !== undefined && a[f.k] !== '' ? esc(f.t === 'date' ? fmtDate(a[f.k]) : a[f.k]) : '<span class="muted">—</span>'}</b></div></div>`).join('')}</div><div class="mft"><button class="btn dng" data-del>${icon('trash', 16)}Delete</button><span class="spacer"></span><button class="btn pri" data-ed>${icon('edit', 16)}Edit</button></div>`, md => {
+            $('[data-ed]', md).onclick = () => formModal({ title: 'Edit application', fields: ADM_FIELDS, values: a, onSubmit: async x => { await API.update('admissions', a.id, x); toast('Application updated'); load(); } });
+            $('[data-del]', md).onclick = async () => { if (await confirmBox(`Delete the application from <b>${esc(a.name)}</b>?`)) { try { await API.remove('admissions', a.id); toast('Application deleted'); load(); } catch (err) { fail(err); } } };
+          });
+        }
+        const en = e.target.closest('[data-enroll]');
+        if (en) {
+          const a = ap.find(x => x.id === en.dataset.enroll); en.disabled = true;
+          try { const s = await API.create('students', { name: a.name, grade: a.grade, campus: a.campus || '', dob: a.dob || '', guardian: a.guardian || '', guardianPhone: a.guardianPhone || '', guardianEmail: a.guardianEmail || '', previousSchool: a.previousSchool || '', status: 'Active', admissionDate: localISO() }); await API.update('admissions', a.id, { studentId: s.id, _log: `Enrollment completed: ${a.name} added to SIS` }); toast(`${a.name} added to the Student Information System`, 'users'); load(); }
+          catch (err) { fail(err); en.disabled = false; }
+        }
+      });
+      $('#adm-exp', v).onclick = () => { if (!ap.length) return toast('Nothing to export', 'alert'); download(`admissions-${localISO()}.csv`, toCSV(['Stage', ...ADM_FIELDS.map(f => f.k), 'received'], ap.map(a => [ADM_STAGES[a.stage], ...ADM_FIELDS.map(f => a[f.k]), a.createdAt])), 'text/csv'); };
+      load();
     }
   };
 };
